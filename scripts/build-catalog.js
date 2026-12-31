@@ -27,7 +27,7 @@ async function api(endpoint, params, cost) {
   return r.json();
 }
 
-const JUNK = /jukebox|mashup|non-?stop|back to back|hits 20|top \d+|playlist|\bmix\b|lyrics?\b|karaoke|instrumental|reaction|\blive\b|status|slowed|reverb|lo-?fi|ringtone|trailer|teaser|shorts|audio only|8d|reprise|bgm|theme|making of|behind the scenes|interview|promo|full album|podcast/i;
+const JUNK = /jukebox|mashup|non-?stop|back to back|hits 20|top \d+|playlist|\bmix\b|lyrics?\b|karaoke|instrumental|reaction|\blive\b|status|slowed|reverb|lo-?fi|ringtone|trailer|teaser|shorts|audio only|8d|reprise|bgm|theme|making of|behind the scenes|interview|promo|full album|podcast|piano version|performing|prepping|in progress|enjoying|lil champs|on stage|concert|\bcover\b|tribute|behind|\bbts\b/i;
 const iso = s => { const m = /PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(s) || []; return (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0); };
 const { norm, clean, nameArtist } = require('./catalog-names');
 const read = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return null; } };
@@ -84,8 +84,8 @@ const read = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch
     if (!v) { if (old && !checkedAll) keep(lang, old); else dropped++; continue; } // songs we could not re-check survive a quota stop
     const st = v.status || {}, secs = iso(v.contentDetails.duration), views = +(v.statistics && v.statistics.viewCount || 0);
     if (st.embeddable === false || st.privacyStatus !== 'public' || secs < 120 || secs > 420 || JUNK.test(v.snippet.title) || (!old && views < MIN_VIEWS)) { dropped++; continue; }
-    const { name, artist } = nameArtist(v.snippet.title, v.snippet.channelTitle || '', lang);
-    if (name.length < 3 || v.snippet.title.length > 110 || /^(preview|teaser|song|video|audio|full song|official|hd|\d+k|\d+ ?fps)$/i.test(name) || /\b(\d+ ?fps|\d+k)$/i.test(name) || /^(official|music|new|latest)\b.*\b(video|song)s?$/i.test(name) || /[\u0900-\u097F\uAC00-\uD7AF]/.test(name)) { dropped++; continue; }
+    const { name, artist } = nameArtist(v.snippet.title, v.snippet.channelTitle || '', lang, v.snippet.description);
+    if (name.length < 3 || name.length > 50 || norm(name) === norm(artist.split(',')[0]) || v.snippet.title.length > 110 || /^(preview|teaser|song|video|audio|full song|official|hd|\d+k|\d+ ?fps)$/i.test(name) || /\b(\d+ ?fps|\d+k)$/i.test(name) || /^(official|music|new|latest)\b.*\b(video|song)s?$/i.test(name) || /[\u0900-\u097F\uAC00-\uD7AF]/.test(name)) { dropped++; continue; }
     const key = norm(name) + '|' + norm(artist.split(',')[0]); if (seenName.has(key)) { dropped++; continue; } seenName.add(key);
     if (!old) added++;
     keep(lang, { id, t: name, a: artist, s: secs, m: w.mood });
