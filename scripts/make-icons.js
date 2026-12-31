@@ -39,9 +39,10 @@ function png(size, pixel) {
 const BARS = [0.30, 0.52, 0.72, 0.46, 0.26];
 function pixel(u, v) {
   const Y = [255, 229, 0, 255], K = [8, 6, 12, 255], P = [255, 46, 147, 255];
-  const left = 0.20, w = 0.10, gap = 0.04;
+  // Centered both ways: 5 bars of 0.10 with 0.04 gaps = 0.66 wide; tallest bar 0.612 high.
+  const left = 0.17, w = 0.10, gap = 0.04;
   for (let i = 0; i < BARS.length; i++) {
-    const x0 = left + i * (w + gap), h = BARS[i], y1 = 0.78, y0 = y1 - h;
+    const x0 = left + i * (w + gap), h = BARS[i] * 0.85, y1 = 0.806, y0 = y1 - h;
     if (u >= x0 && u <= x0 + w && v >= y0 && v <= y1) return i === 2 ? P : K;
   }
   return Y;
@@ -53,4 +54,7 @@ for (const s of [192, 512]) fs.writeFileSync(path.join(out, `icon-${s}.png`), pn
 // Desktop installers use the 512 icon as well.
 fs.mkdirSync(path.join(__dirname, '..', 'desktop', 'build'), { recursive: true });
 fs.writeFileSync(path.join(__dirname, '..', 'desktop', 'build', 'icon.png'), png(512, pixel));
+// Logo files for app-store / Google OAuth branding pages (Google asks for a square logo, at least 120 x 120).
+fs.mkdirSync(path.join(__dirname, '..', 'docs', 'brand'), { recursive: true });
+for (const s of [120, 512]) fs.writeFileSync(path.join(__dirname, '..', 'docs', 'brand', `logo-${s}.png`), png(s, pixel));
 console.log('icons written');
