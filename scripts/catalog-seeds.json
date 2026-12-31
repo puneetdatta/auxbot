@@ -1,18 +1,18 @@
 {
-  "_comment": "Official channels (their uploads are scanned, 1 quota unit per 50 videos) and searches (100 units each) per language and mood. Handles that do not exist are skipped with a warning. Add more freely.",
+  "_comment": "Official channels (their uploads are scanned, 1 quota unit per 50 videos) and searches (100 units each) per language and mood. Handles that do not exist are skipped with a warning. Searches mix languages, so they are used only where the language is clear. Add more freely.",
   "groups": [
-    { "lang": "hindi", "mood": "dance", "channels": ["@tseries", "@SpeedRecords", "@SonyMusicIndia", "@saregama", "@zeemusiccompany", "@YRF", "@TipsOfficial", "@TimesMusic", "@Badshah", "@YoYoHoneySingh", "@NehaKakkar", "@TonyKakkar"], "queries": ["bollywood party songs official video", "bollywood dance songs official video"] },
-    { "lang": "hindi", "mood": "romantic", "channels": ["@ArijitSingh", "@AtifAslamOfficial", "@ShreyaGhoshal", "@JubinNautiyal"], "queries": ["bollywood romantic songs official video"] },
-    { "lang": "hindi", "mood": "retro", "channels": ["@SaregamaSongs", "@YRFclassics"], "queries": ["90s bollywood dance songs official video", "old bollywood hit songs video song"] },
-    { "lang": "hindi", "mood": "hiphop", "channels": ["@DIVINE", "@Raftaar", "@EmiwayBantai", "@KRNAOfficial", "@SeedheMaut"], "queries": ["desi hip hop official music video"] },
+    { "lang": "hindi", "mood": "dance", "channels": ["@tseries", "@SpeedRecords", "@SonyMusicIndia", "@SonyMusicIndiaVEVO", "@zeemusiccompany", "@YRFMusic", "@TipsOfficial", "@TimesMusicHindi", "@UniversalMusicIndia", "@Badshah", "@YoYoHoneySingh", "@MikaSingh", "@NehaKakkar", "@TonyKakkar"], "queries": ["bollywood party songs official video", "bollywood dance songs official video"] },
+    { "lang": "hindi", "mood": "romantic", "channels": ["@ArijitSingh", "@AtifAslamOfficial", "@ShreyaGhoshal", "@JubinNautiyal", "@BPraak", "@JaaniOfficial", "@VishalMishraOfficial", "@PritamOfficial"], "queries": ["bollywood romantic songs official video"] },
+    { "lang": "hindi", "mood": "retro", "channels": ["@SaregamaMusic", "@SaregamaHindi", "@SaregamaSongs"], "queries": ["90s bollywood dance songs official video", "old bollywood hit songs video song"] },
+    { "lang": "hindi", "mood": "hiphop", "channels": ["@DIVINEOfficial", "@RaftaarOfficial", "@EmiwayBantai", "@KrsnaOfficial", "@SeedheMaut"], "queries": ["desi hip hop official music video"] },
     { "lang": "hindi", "mood": "sufi", "channels": [], "queries": ["sufi bollywood songs official video"] },
-    { "lang": "punjabi", "mood": "party", "channels": ["@DiljitDosanjh", "@KaranAujlaOfficial", "@SidhuMooseWalaOfficial", "@APDHILLON", "@GuruRandhawa", "@JassManak", "@HarrdySandhu", "@GeetMP3", "@SpeedRecords", "@JordanSandhu", "@AmritMaan", "@AmmyVirk"], "queries": ["punjabi party songs official video", "latest punjabi songs official video"] },
+    { "lang": "punjabi", "mood": "party", "channels": ["@DiljitDosanjh", "@KaranAujlaOfficial", "@SidhuMooseWalaOfficial", "@APDHILLON", "@GuruRandhawa", "@HarrdySandhu", "@GeetMP3", "@JordanSandhu", "@AmritMaanOfficial", "@SharryMaan", "@BabbuMaan", "@JassieGillOfficial"], "queries": ["punjabi party songs official video", "latest punjabi songs official video"] },
     { "lang": "punjabi", "mood": "wedding", "channels": [], "queries": ["punjabi wedding songs official video", "bhangra songs official video"] },
     { "lang": "punjabi", "mood": "gym", "channels": [], "queries": ["punjabi gym workout songs official video"] },
-    { "lang": "tamil", "mood": "kuthu", "channels": ["@SunTV", "@SonyMusicSouth", "@divomovies", "@LahariMusic"], "queries": ["tamil kuthu songs official video", "anirudh official video song"] },
-    { "lang": "telugu", "mood": "mass", "channels": ["@adityamusic", "@LahariMusic", "@SaregamaTelugu", "@TSeriesTelugu"], "queries": ["telugu mass songs video song", "telugu dance songs video song"] },
-    { "lang": "english", "mood": "pop", "channels": ["@DuaLipa", "@TheWeeknd", "@TaylorSwift", "@EdSheeran", "@BrunoMars", "@ArianaGrande"], "queries": ["english party hits official music video"] },
-    { "lang": "english", "mood": "edm", "channels": ["@CalvinHarris", "@Avicii", "@Marshmello", "@TheChainsmokers"], "queries": ["edm party hits official video"] },
-    { "lang": "english", "mood": "hiphop", "channels": ["@Drake", "@KendrickLamar", "@PostMalone"], "queries": ["hip hop party hits official music video"] }
+    { "lang": "tamil", "mood": "kuthu", "channels": ["@SunTV", "@SonyMusicSouthVEVO", "@divomovies", "@SaregamaTamil"], "queries": ["tamil kuthu songs official video", "anirudh official video song"] },
+    { "lang": "telugu", "mood": "mass", "channels": ["@adityamusic", "@MangoMusic", "@TSeriesTelugu"], "queries": ["telugu mass songs video song", "telugu dance songs video song"] },
+    { "lang": "english", "mood": "pop", "channels": ["@DuaLipa", "@TheWeeknd", "@TaylorSwift", "@EdSheeran", "@BrunoMars", "@ArianaGrande"], "queries": [] },
+    { "lang": "english", "mood": "edm", "channels": ["@CalvinHarris", "@Avicii", "@Marshmello", "@TheChainsmokers"], "queries": [] },
+    { "lang": "english", "mood": "hiphop", "channels": ["@Drake", "@KendrickLamar", "@PostMalone"], "queries": [] }
   ]
 }

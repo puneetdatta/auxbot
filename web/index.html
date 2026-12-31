@@ -184,8 +184,9 @@ canvas{position:absolute;left:0;right:0;bottom:128px;width:100%;height:60px;z-in
       <button class="cb" id="pauseB">Pause</button>
       <button class="cb" id="fullB">Play full</button>
       <button class="cb" id="vidB" style="display:none">Video: on</button>
+      <button class="cb" id="fsB">⛶ Full screen</button>
     </div>
-    <div class="hint">Space pause · N next · H hype · V video · ← → jump around</div>
+    <div class="hint">Space pause · N next · H hype · V video · F full screen · ← → jump around</div>
   </div>
   <div id="boom">DROP</div>
   <div class="pv" id="pv"><h2>Tonight's set</h2><p>The first songs, each starting at its best part. Drag to reorder, ✕ to drop one. More keep coming all night.</p><div class="pvl" id="pvl"></div><div class="pvbar"><button class="cb alt" id="pvBack">← Change answers</button><button class="cb" id="pvGo">Approve &amp; play</button></div></div>
@@ -643,10 +644,18 @@ document.addEventListener('keydown',e=>{
   else if(k==='n'||k==='N'){skipNow()}
   else if(k==='h'||k==='H'){$('#hype').click()}
   else if((k==='v'||k==='V')&&$('#vidB').style.display!=='none'){$('#vidB').click()}
+  else if((k==='f'||k==='F')&&$('#fsB').style.display!=='none'){$('#fsB').click()}
   else if(k==='ArrowRight'){e.preventDefault();seekBy(10)}
   else if(k==='ArrowLeft'){e.preventDefault();seekBy(-10)}
 });
 
+/* Full screen: the browser's own API. iPhone Safari has none for pages, so the button hides there (use Add to Home Screen instead, which opens without the browser bars). */
+const fsEl=document.documentElement,fsOk=!!(fsEl.requestFullscreen||fsEl.webkitRequestFullscreen);
+const inFs=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
+function fsLabel(){$('#fsB').textContent=inFs()?'⛶ Exit full screen':'⛶ Full screen'}
+if(!fsOk)$('#fsB').style.display='none';
+$('#fsB').onclick=async()=>{try{if(inFs())await(document.exitFullscreen||document.webkitExitFullscreen).call(document);else await(fsEl.requestFullscreen||fsEl.webkitRequestFullscreen).call(fsEl)}catch(e){}fsLabel()};
+document.addEventListener('fullscreenchange',fsLabel);document.addEventListener('webkitfullscreenchange',fsLabel);
 $('#vidB').onclick=()=>{try{localStorage.vid=localStorage.vid==='off'?'on':'off'}catch(e){}if(cur)show()};
 
 /* ---------- the DJ brain ---------- */

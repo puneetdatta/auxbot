@@ -91,7 +91,7 @@ const read = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch
     const st = v.status || {}, secs = iso(v.contentDetails.duration), views = +(v.statistics && v.statistics.viewCount || 0);
     if (st.embeddable === false || st.privacyStatus !== 'public' || secs < 120 || secs > 420 || JUNK.test(v.snippet.title) || (!old && views < MIN_VIEWS)) { dropped++; continue; }
     const { name, artist } = nameArtist(v.snippet.title, v.snippet.channelTitle || '');
-    if (name.length < 2 || /[\u0900-\u097F\uAC00-\uD7AF]/.test(name)) { dropped++; continue; }
+    if (name.length < 3 || clean(v.snippet.title).length > 70 || /^(preview|teaser|song|video|audio|full song|official|hd|\d+k|\d+ ?fps)$/i.test(name) || /\b(\d+ ?fps|\d+k)$/i.test(name) || /^(official|music|new|latest)\b.*\b(video|song)s?$/i.test(name) || /[\u0900-\u097F\uAC00-\uD7AF]/.test(name)) { dropped++; continue; }
     const key = norm(name) + '|' + norm(artist.split(',')[0]); if (seenName.has(key)) { dropped++; continue; } seenName.add(key);
     if (!old) added++;
     keep(lang, { id, t: name, a: artist, s: secs, m: w.mood });
