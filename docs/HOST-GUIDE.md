@@ -28,8 +28,8 @@ Both services only let people you list log in, until they approve your app:
 
 | Service | Where | Limit |
 |---|---|---|
-| Spotify | Dashboard, your app, **User Management**: add each friend's name and Spotify email | about 25 people |
-| Google | Cloud console, **OAuth consent screen**, **Test users**: add each friend's Google email | about 100 people |
+| Spotify | Dashboard, your app, **User Management**: add each friend's name and Spotify email | 5 people (Spotify's current development-mode limit) |
+| Google | Cloud console, **OAuth consent screen**, **Test users**: add each friend's Google email | 100 people for the life of the app, until Google verifies it |
 
 A friend who is not on the list sees an error from Spotify or Google, not from AUXBOT. Add their email and ask them to try again.
 

@@ -27,7 +27,7 @@ Leave that window open while you use AUXBOT.
    - **Which API/SDKs are you planning to use:** tick **Web API** and **Web Playback SDK**
 4. Accept the terms and click **Save**.
 5. Open the app, click **Settings**, and copy the **Client ID**. Ignore "Client secret".
-6. While the app is in development mode only people you add can use it. Open **User management**, add your own Spotify email and name, and save. Add friends the same way (limit: about 25).
+6. While the app is in development mode only people you add can use it. Open **User management**, add your own Spotify email and name, and save. Add friends the same way (limit: 5 people in development mode).
 7. In AUXBOT, choose **Spotify**, paste the Client ID, click **Connect Spotify**, and approve.
 8. You come back to AUXBOT showing "Connected as ...". Press **Start the party**.
 
