@@ -116,7 +116,7 @@ canvas{position:absolute;left:0;right:0;bottom:128px;width:100%;height:60px;z-in
   <div class="panel" id="panel" hidden></div>
 
   <div id="langBox">
-  <div class="lab">What's playing</div>
+  <div class="lab">What's playing <span id="langHint" style="color:#8e84a8;letter-spacing:.08em"></span></div>
   <div class="chips" id="langs"></div>
   </div>
 
@@ -433,6 +433,29 @@ async function ytPool(){
   const all=await ytVideos([...ids]),music=all.filter(t=>t.cat==='10');
   return shuffle(music.length>=8?music:all).slice(0,70);
 }
+/* ---------- taste: language / artist picks for Spotify and YouTube ----------
+   Your library is filtered by the picks (title, artist and channel words). If too few songs match,
+   a few searches fetch more. Searches cost YouTube quota (about 100 units each), so at most 3 per party. */
+const HINTS={bolly:/bollywood|hindi|t-series|zee music|pritam|sunidhi|vishal|shekhar|sony music india/i,punjabi:/punjabi|panjabi|diljit|aujla|guru randhawa|harrdy|daler|sidhu|speed records|ap dhillon/i,hiphop:/hip.?hop|badshah|raftaar|divine|emiway|honey singh|\brap\b/i,retro:/retro|kishore|rafi|lata|90s|80s|70s|bappi|evergreen|old is gold/i,sufi:/sufi|arijit|atif|shreya|romantic|ghoshal|rahat/i,south:/tamil|telugu|kannada|malayalam|anirudh|rahman|devi sri|thaman|sid sriram/i,eng:/english|billboard|taylor swift|weeknd|dua lipa|ed sheeran|edm|\bpop\b/i};
+function tasteScore(t){let s=0;const h=(t.name+' '+t.artist).toLowerCase();
+  for(const a of S.artists){const w=a.toLowerCase();if(h.includes(w)||w.split(/\s+/).filter(x=>x.length>3).some(x=>h.includes(x)))s+=2}
+  for(const k of S.langs)if(HINTS[k]&&HINTS[k].test(h))s+=1;return s}
+async function searchMore(){
+  const qs=[...[...S.artists].slice(0,2).map(a=>a+' songs'),...[...S.langs].slice(0,2).map(k=>pick(LANG[k][1]))].slice(0,3),out=[];
+  for(const q of qs){
+    if(S.source==='yt'){const j=await ytApi('search?part=snippet&type=video&videoCategoryId=10&videoEmbeddable=true&maxResults=8&q='+encodeURIComponent(q)).catch(()=>null);const ids=(j&&j.items||[]).map(x=>x.id&&x.id.videoId).filter(Boolean);if(ids.length)out.push(...await ytVideos(ids))}
+    else{const j=await spApi('/search?type=track&limit=10&q='+encodeURIComponent(q)).catch(()=>null);out.push(...((j&&j.tracks&&j.tracks.items)||[]).filter(r=>r.uri&&r.is_playable!==false&&r.duration_ms>100000&&!junkName(r.name)).map(toSp))}
+  }
+  return out;
+}
+async function applyTaste(list){
+  if(!S.langs.size&&!S.artists.size)return list;
+  let hits=list.filter(t=>tasteScore(t)>0);
+  if(hits.length<10){const seen=new Set(hits.map(t=>t.id));hits=[...hits,...(await searchMore().catch(()=>[])).filter(t=>!seen.has(t.id)&&!seen.add(t.id))]}
+  if(hits.length>=8)return shuffle(hits).slice(0,70);
+  toast('Found few songs for those picks, mixing in the rest of your library');
+  return[...shuffle(hits),...shuffle(list.filter(t=>!hits.includes(t)))].slice(0,70);
+}
 async function ytSearch(q){
   const j=await ytApi('search?part=snippet&type=video&videoCategoryId=10&videoEmbeddable=true&maxResults=3&q='+encodeURIComponent(q)).catch(()=>null);
   const ids=(j&&j.items||[]).map(x=>x.id.videoId).filter(Boolean);if(!ids.length)return null;
@@ -466,7 +489,8 @@ function startYt(n){
 function renderSrc(){
   const list=[['apple','Demo mix','no login'],['spotify','Spotify',SP.me?'connected':''],['yt','YouTube Music',YTM.me?'connected':''],['jio','JioSaavn','not yet']];
   $('#srcs').innerHTML=list.map(([k,n,s])=>`<button class="chip ${S.source===k?'on':''} ${s==='not yet'?'dim':''}" data-k="${k}">${n}${s?`<small>${s}</small>`:''}</button>`).join('');
-  $('#langBox').hidden=$('#artBox').hidden=S.source!=='apple';
+  $('#langBox').hidden=$('#artBox').hidden=S.source==='jio';
+  $('#langHint').textContent=S.source==='apple'||S.source==='jio'?'':'(optional: picks from your library, then searches for more)';
   const p=$('#panel');p.hidden=S.source==='apple';
   if(S.source==='spotify'){
     p.innerHTML=SP.me?`<h4>✓ Connected as ${esc(SP.me.display_name||SP.me.id)}</h4><div>The set is built from your top tracks and liked songs. ${SP.me.product==='premium'?'':'<div class="warn">This account is not Premium, so full songs will not play. Premium is a Spotify rule.</div>'}</div><div class="prow"><button class="pb alt" id="spOut">Disconnect</button></div>`
@@ -579,6 +603,7 @@ $('#go').onclick=async()=>{
   const yt=S.source==='yt';
   if(yt){$('#loadp').textContent='Starting the YouTube player…';try{await ytInit()}catch(e){endParty();$('#err').textContent=e.message;return}$('#loadp').textContent='Reading your playlists…'}
   pool=sp?await spPool():yt?await ytPool():await buildPool();
+  if(sp||yt){$('#loadp').textContent='Matching your picks…';pool=await applyTaste(pool)}
   if(pool.length<3){endParty();$('#err').textContent=sp?'Not enough songs in your Spotify history yet. Play or like a few and try again.':yt?'Not enough playable music videos found. Like a few songs or pick a playlist, then try again.':'Could not reach the music catalogue. Check your internet and try again.';return}
   running=true;upNext=[];recent=[];played=0;cur=null;nxt=null;pump();
   const w=setInterval(()=>{const n=pool.filter(t=>t.ready).length;$('#loadp').textContent=`Listening for the drops… ${Math.min(n,3)}/3`;if(n>=3){clearInterval(w);fillUp()}},250);
