@@ -226,7 +226,7 @@ function renderVoice(){$('#voice').innerHTML=VMODES.map(([v,n])=>`<button class=
 $('#voice').onclick=e=>{const v=e.target.dataset.v;if(v)setMode(v)};
 /* Optional recorded DJ lines. Put your own clips in web/voice/ and list them in web/voice/pack.json (see voice/README.md). Without a pack.json the "My voice" mode is hidden. */
 let PACK={};const clipCache={};
-async function loadPack(){try{const r=await fetch('voice/pack.json',{cache:'no-cache'});if(!r.ok)return;const p=await r.json();if(p&&typeof p==='object'){PACK=p;if(!VMODES.some(x=>x[0]==='rec'))VMODES.splice(1,0,['rec','My voice']);renderVoice()}}catch(e){}}
+async function loadPack(){if(!(window.AUXBOT_CONFIG&&window.AUXBOT_CONFIG.voicePack))return;try{const r=await fetch('voice/pack.json',{cache:'no-cache'});if(!r.ok)return;const p=await r.json();if(p&&typeof p==='object'){PACK=p;if(!VMODES.some(x=>x[0]==='rec'))VMODES.splice(1,0,['rec','My voice']);renderVoice()}}catch(e){}}
 async function clip(kind){
   const l=PACK[kind];if(!l||!l.length||!ctx)return;const url=pick(l);
   try{
@@ -537,7 +537,7 @@ $('#panel').onclick=e=>{const id=e.target.id,pl=e.target.dataset&&e.target.datas
    Each song has a start and end inside the full video, like a hand-set hook. You can nudge them with the arrow keys
    while a song plays; AUXBOT remembers your corrected start on this device. */
 const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
-const CATMAP={'hindi:dance':['bolly'],'hindi:retro':['retro','bolly'],'hindi:romantic':['sufi'],'hindi:sufi':['sufi'],'hindi:hiphop':['hiphop'],tamil:['south'],telugu:['south'],english:['eng'],punjabi:['punjabi']};
+const CATMAP={'hindi:dance':['bolly'],'hindi:retro':['retro'],'hindi:romantic':['sufi'],'hindi:sufi':['sufi'],'hindi:hiphop':['hiphop'],tamil:['south'],telugu:['south'],english:['eng'],punjabi:['punjabi']};
 const CATEN={dance:.17,party:.17,hiphop:.15,gym:.17,kuthu:.17,mass:.16,edm:.18,pop:.13,wedding:.15,retro:.11,romantic:.07,sufi:.07};
 const learned=()=>{try{return JSON.parse(localStorage.auxLearn||'{}')}catch(e){return{}}};
 function catAll(){
@@ -545,7 +545,7 @@ function catAll(){
   return(window.AUXBOT_CATALOG||'').trim().split('\n').map(r=>{
     const f=r.split('|');if(f.length<5)return null;
     const[vid,name,artist,secs,tag,win]=f.map(x=>x.trim()),dur=+secs,[lang,mood]=tag.split(':');
-    const t={id:'yt:'+vid,name,artist,art:'https://i.ytimg.com/vi/'+vid+'/hqdefault.jpg',src:'yt',vid,dur,tag,keys:CATMAP[tag]||CATMAP[lang]||[],ready:true,failed:false,preset:true,bpm:0,energy:CATEN[mood]||.12};
+    const t={id:'yt:'+vid,name,artist,art:'https://i.ytimg.com/vi/'+vid+'/hqdefault.jpg',src:'yt',vid,dur,tag,lang,keys:CATMAP[tag]||CATMAP[lang]||[],ready:true,failed:false,preset:true,bpm:0,energy:(CATEN[mood]||.12)+hash01('e'+vid)*.05};
     const h=hash01('len'+vid),len=h<.3?32+h*93:h<.8?55+(h-.3)*80:100+(h-.8)*250; /* 32-150 s, like a real DJ: some short, some long */
     let st=Math.round(dur*(.2+.12*hash01(vid))),en;
     if(win&&/^\d+-\d+$/.test(win)){[st,en]=win.split('-').map(Number)}
@@ -560,7 +560,12 @@ function catPool(){
   const all=catAll();if(!S.langs.size&&!S.artists.size)return all;
   let hit=all.filter(t=>t.keys.some(k=>S.langs.has(k))||(S.artists.size&&artistHit(t)));
   if(S.artists.size&&!S.langs.size)hit=all.filter(artistHit);
-  if(hit.length<8){toast('Few songs for those picks yet, mixing in more');const ids=new Set(hit.map(t=>t.id));hit=[...hit,...shuffle(all.filter(t=>!ids.has(t.id)))].slice(0,40)}
+  if(hit.length<8){
+    /* too few matches: top up with songs in the same language family first, then anything */
+    toast('Only a few songs for those picks so far, mixing in similar ones');
+    const ids=new Set(hit.map(t=>t.id)),fam=new Set(hit.map(t=>t.lang)),rest=all.filter(t=>!ids.has(t.id));
+    hit=[...hit,...shuffle(rest.filter(t=>fam.has(t.lang))),...shuffle(rest.filter(t=>!fam.has(t.lang)))].slice(0,40);
+  }
   return hit;
 }
 /* Order the first songs with the same energy arc the live DJ uses, so the preview is exactly what plays. */
@@ -735,7 +740,7 @@ $('#go').onclick=async()=>{
   clearInterval(timer);timer=setInterval(tick,100);
   if(S.mc)speak('Let\'s go.');
 };
-function endParty(){if(S.vmode==='rec'&&cur)clip('close');if(paused){paused=false;pausedTotal+=performance.now()/1000-pausedAt;pausedAt=0;try{ctx.resume()}catch(e){}}$('#pv').classList.remove('show');running=false;clearInterval(timer);if(cur)cur.stop(1);if(SP.player&&cur&&cur.t.src==='spotify')setTimeout(()=>{try{SP.player.pause()}catch(e){}},1100);if(cur&&cur.p)setTimeout(()=>{try{cur&&cur.p.pauseVideo()}catch(e){}},1100);YTM.players.forEach(q=>{try{q.getIframe().style.opacity=0}catch(e){}});cur=null;nxt=null;upNext=[];speechSynthesis&&speechSynthesis.cancel();document.body.classList.remove('on-party')}
+function endParty(){if(S.vmode==='rec'&&cur)clip('close');if(paused){paused=false;pausedTotal+=performance.now()/1000-pausedAt;pausedAt=0;try{ctx.resume()}catch(e){}}$('#pv').classList.remove('show');$('#pauseB').textContent='Pause';running=false;clearInterval(timer);if(cur)cur.stop(1);if(SP.player&&cur&&cur.t.src==='spotify')setTimeout(()=>{try{SP.player.pause()}catch(e){}},1100);if(cur&&cur.p)setTimeout(()=>{try{cur&&cur.p.pauseVideo()}catch(e){}},1100);YTM.players.forEach(q=>{try{q.getIframe().style.opacity=0}catch(e){}});cur=null;nxt=null;upNext=[];speechSynthesis&&speechSynthesis.cancel();document.body.classList.remove('on-party')}
 $('#end').onclick=endParty;
 function skipNow(){
   if(!cur||!upNext[0]||paused)return;const quick=clock()-cur.t0<25&&cur.t.src==='yt';

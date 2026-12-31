@@ -82,13 +82,11 @@ P9acqIy76Uw|Real Badman|Karan Aujla|200|punjabi:party
 -YlmnPh-6rE|For A Reason|Karan Aujla|189|punjabi:party
 C9OmyNRyz4E|295|Sidhu Moose Wala|357|punjabi:party
 M8vDwlHigJA|GOAT|Sidhu Moose Wala|246|punjabi:party
-n_FCrCQ6-bA|295|Sidhu Moose Wala|273|punjabi:party
 6xoB4ZiKKn0|The Last Ride|Sidhu Moose Wala|276|punjabi:party
 xck0xnrqDKo|Famous|Sidhu Moose Wala|255|punjabi:party
 mZQH8CPQ-wo|With You|AP Dhillon|155|punjabi:party
 CbvjhmFVMvA|Thinking Of You|AP Dhillon|181|punjabi:party
 slM5s55Jz0k|Thodi Si Daaru|AP Dhillon|180|punjabi:party
-LlJxnlFDRz4|After Midnight|AP Dhillon|297|punjabi:party
 KYEYboiuPZc|After Midnight|AP Dhillon|196|punjabi:party
 VNs_cCtdbPc|Brown Munde|AP Dhillon|268|punjabi:party
 hjWf8A0YNSE|High Rated Gabru|Guru Randhawa|217|punjabi:party
