@@ -8,5 +8,5 @@
    Leave them empty to make each user paste their own. */
 window.AUXBOT_CONFIG = {
   spotifyClientId: '',
-  googleClientId: ''
+  googleClientId: '774117239873-c09d2qo24pl6obr28km1klu4m2v9s4eq.apps.googleusercontent.com'
 };
