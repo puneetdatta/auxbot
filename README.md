@@ -100,3 +100,9 @@ This is a reading of the public terms as of December 2026, not legal advice.
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+## Party mix (no login, full songs)
+
+The default source plays official YouTube videos from a built-in catalogue, `web/catalog.js`, through YouTube's own embedded player, so nobody has to log in. Each song starts at a best-part guess and runs 30 to 150 seconds. Before the party starts you see the set, and you can drag to reorder or remove songs. While it plays: **Space** pauses, **N** skips, **H** hypes, and **left / right arrows** jump around inside a song (AUXBOT remembers the spot on your device). **Play full** opens the whole song.
+
+The catalogue is plain text, one song per line, so adding songs is an easy pull request: `videoId | title | artist | seconds | language:mood`, with an optional `in-out` seconds field to pin the best part. Videos that cannot be embedded are skipped automatically.

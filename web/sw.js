@@ -1,7 +1,7 @@
 /* AUXBOT service worker: caches the app shell so it opens instantly and can be installed.
    Music, login and API requests always go to the network. */
-const CACHE = 'auxbot-shell-v1';
-const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'auxbot-shell-v2';
+const SHELL = ['./', 'index.html', 'config.js', 'catalog.js', 'privacy.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
