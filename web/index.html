@@ -540,11 +540,22 @@ const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 const CATMAP={'hindi:dance':['bolly'],'hindi:retro':['retro'],'hindi:romantic':['sufi'],'hindi:sufi':['sufi'],'hindi:hiphop':['hiphop'],tamil:['south'],telugu:['south'],english:['eng'],punjabi:['punjabi']};
 const CATEN={dance:.17,party:.17,hiphop:.15,gym:.17,kuthu:.17,mass:.16,edm:.18,pop:.13,wedding:.15,retro:.11,romantic:.07,sufi:.07};
 const learned=()=>{try{return JSON.parse(localStorage.auxLearn||'{}')}catch(e){return{}}};
+/* Two sources, merged: web/catalog.js (hand-picked, can pin the best part) and web/catalog/*.json (built by scripts/build-catalog.js, thousands of songs, refreshed daily). */
+let CATROWS=null,CATT=null;
+async function loadCatalog(){
+  if(CATROWS)return;
+  const rows=new Map();
+  try{const idx=await(await fetch('catalog/index.json',{cache:'no-cache'})).json();
+    await Promise.all(Object.keys(idx.langs||{}).map(async l=>{try{const j=await(await fetch('catalog/'+l+'.json')).json();(j.songs||[]).forEach(s=>rows.set(s.id,[s.id,s.t,s.a,String(s.s),l+':'+s.m]))}catch(e){}}));
+  }catch(e){}
+  (window.AUXBOT_CATALOG||'').trim().split('\n').map(r=>r.split('|').map(x=>x.trim())).filter(f=>f.length>=5).forEach(f=>rows.set(f[0],f)); /* hand-picked rows win */
+  CATROWS=[...rows.values()];CATT=null;
+}
 function catAll(){
+  if(CATT)return CATT;
   const L=learned();
-  return(window.AUXBOT_CATALOG||'').trim().split('\n').map(r=>{
-    const f=r.split('|');if(f.length<5)return null;
-    const[vid,name,artist,secs,tag,win]=f.map(x=>x.trim()),dur=+secs,[lang,mood]=tag.split(':');
+  return CATT=(CATROWS||[]).map(f=>{
+    const[vid,name,artist,secs,tag,win]=f,dur=+secs,[lang,mood]=tag.split(':');
     const t={id:'yt:'+vid,name,artist,art:'https://i.ytimg.com/vi/'+vid+'/hqdefault.jpg',src:'yt',vid,dur,tag,lang,keys:CATMAP[tag]||CATMAP[lang]||[],ready:true,failed:false,preset:true,bpm:0,energy:(CATEN[mood]||.12)+hash01('e'+vid)*.05};
     const h=hash01('len'+vid),len=h<.3?32+h*93:h<.8?55+(h-.3)*80:100+(h-.8)*250; /* 32-150 s, like a real DJ: some short, some long */
     let st=Math.round(dur*(.2+.12*hash01(vid))),en;
@@ -614,7 +625,7 @@ function togglePause(){
 function seekBy(d){
   if(!running||paused||!cur||!cur.p)return;
   try{const p=cur.p,now=p.getCurrentTime(),to=Math.max(0,Math.min(cur.t.dur-5,now+d));p.seekTo(to,true);cur.endAt+=(to-now);cur.hookAt+=(to-now);
-    const L=learned();L[cur.t.vid]=to;try{localStorage.auxLearn=JSON.stringify(L)}catch(e){}
+    const L=learned();L[cur.t.vid]=to;try{localStorage.auxLearn=JSON.stringify(L)}catch(e){}CATT=null;
     agent('Learned it. Next time this one starts around '+fmt(to)+'.','LEARNING')}catch(e){}
 }
 function playFull(){
@@ -725,7 +736,7 @@ $('#go').onclick=async()=>{
   initAudio();try{master.gain.cancelScheduledValues(0);master.gain.setValueAtTime(.92,ctx.currentTime)}catch(e){}document.body.classList.add('on-party');$('#load').style.display='flex';$('#loadp').textContent='Finding tonight\'s songs…';
   if(sp){$('#loadp').textContent='Connecting to Spotify…';try{await spPlayerInit()}catch(e){endParty();$('#err').textContent=e.message;return}$('#loadp').textContent='Reading your music…'}
   const yt=S.source==='yt',cat=S.source==='cat';
-  if(yt||cat){$('#loadp').textContent='Starting the YouTube player…';try{await ytInit()}catch(e){endParty();$('#err').textContent=e.message;return}$('#loadp').textContent=cat?'Picking tonight\'s songs…':'Reading your playlists…'}
+  if(yt||cat){$('#loadp').textContent='Starting the YouTube player…';try{await ytInit();if(cat)await loadCatalog()}catch(e){endParty();$('#err').textContent=e.message;return}$('#loadp').textContent=cat?'Picking tonight\'s songs…':'Reading your playlists…'}
   pool=sp?await spPool():yt?await ytPool():cat?catPool():await buildPool();
   if(sp||yt){$('#loadp').textContent='Matching your picks…';pool=await applyTaste(pool)}
   S.queue=[];S.banned=new Set();paused=false;pausedAt=0;pausedTotal=0;$('#pauseB').textContent='Pause';

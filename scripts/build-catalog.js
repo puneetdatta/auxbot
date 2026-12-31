@@ -1,0 +1,107 @@
+#!/usr/bin/env node
+/* Builds the big Party mix catalogue (web/catalog/*.json) from official YouTube channels and searches,
+   using the YouTube Data API. It is a build step: the app itself never calls the API and needs no login.
+
+   Usage:   YOUTUBE_API_KEY=xxxx node scripts/build-catalog.js [--budget 9000] [--max-searches 20] [--pages 4] [--min-views 200000] [--out web/catalog]
+
+   Quota: the free daily quota is 10,000 units. Channel upload lists cost 1 unit per 50 videos, video checks 1 unit per 50,
+   a search costs 100. The script stops cleanly when --budget units are used and keeps everything it found.
+   Seeds (channels and searches per language and mood) live in scripts/catalog-seeds.json. */
+const fs = require('fs'), path = require('path');
+const KEY = process.env.YOUTUBE_API_KEY, BASE = process.env.YT_API_BASE || 'https://www.googleapis.com/youtube/v3';
+const args = process.argv.slice(2);
+const opt = (n, d) => { const i = args.indexOf('--' + n); return i < 0 ? d : args[i + 1]; };
+const BUDGET = +opt('budget', 9000), MAX_SEARCH = +opt('max-searches', 20), PAGES = +opt('pages', 4), MIN_VIEWS = +opt('min-views', 200000);
+const OUT = path.resolve(opt('out', path.join(__dirname, '..', 'web', 'catalog')));
+const SEEDS = JSON.parse(fs.readFileSync(path.resolve(opt('seeds', path.join(__dirname, 'catalog-seeds.json'))), 'utf8'));
+if (!KEY) { console.error('Set YOUTUBE_API_KEY first.'); process.exit(1); }
+
+let units = 0, searches = 0;
+class Quota extends Error {}
+async function api(endpoint, params, cost) {
+  if (units + cost > BUDGET) throw new Quota('budget reached');
+  const u = new URL(BASE + '/' + endpoint); Object.entries({ ...params, key: KEY }).forEach(([k, v]) => u.searchParams.set(k, v));
+  const r = await fetch(u); units += cost;
+  if (r.status === 403) { const j = await r.json().catch(() => ({})); if (JSON.stringify(j).includes('quota')) throw new Quota('YouTube quota used up'); throw new Error('403 ' + JSON.stringify(j).slice(0, 200)); }
+  if (!r.ok) throw new Error(endpoint + ' ' + r.status);
+  return r.json();
+}
+
+const JUNK = /jukebox|mashup|non-?stop|back to back|hits 20|top \d+|playlist|\bmix\b|lyrics?\b|karaoke|instrumental|reaction|\blive\b|status|slowed|reverb|lo-?fi|ringtone|trailer|teaser|shorts|audio only|8d|reprise|bgm|theme|making of|behind the scenes|interview|promo|full album|podcast/i;
+const iso = s => { const m = /PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(s) || []; return (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0); };
+const clean = s => s.split('|')[0].replace(/\s*[\(\[].*?[\)\]]/g, '').replace(/#\S+/g, '').replace(/\b(full |official |lyrical |music |hd |4k |8k |video song|video|audio|mv)\b/ig, ' ').replace(/["“”]/g, '').replace(/\s{2,}/g, ' ').replace(/[\s\-–:/]+$/, '').trim();
+function nameArtist(title, channel) {
+  let name = clean(title), artist = channel.replace(/\s*(-\s*Topic|VEVO|Official)\b/ig, '').trim();
+  const m = /^(.+?)\s[-–:]\s(.+)$/.exec(name); if (m && m[1].length < 40) { artist = m[1]; name = m[2]; }
+  return { name: name.slice(0, 60), artist: artist.slice(0, 40) };
+}
+const norm = s => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+const read = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return null; } };
+
+(async () => {
+  fs.mkdirSync(OUT, { recursive: true });
+  const existing = {}; // lang -> Map(id -> song)
+  for (const f of fs.existsSync(OUT) ? fs.readdirSync(OUT) : []) if (f.endsWith('.json') && f !== 'index.json') { const j = read(path.join(OUT, f)); if (j) existing[j.lang] = new Map((j.songs || []).map(s => [s.id, s])); }
+  const oldById = new Map(); for (const [lang, m] of Object.entries(existing)) for (const s of m.values()) oldById.set(s.id, { lang, song: s });
+  const want = new Map(); // id -> {lang, mood}
+  try {
+    for (const g of SEEDS.groups) {
+      for (const handle of g.channels || []) {
+        try {
+          const c = await api('channels', { part: 'contentDetails', forHandle: handle }, 1);
+          const up = c.items && c.items[0] && c.items[0].contentDetails.relatedPlaylists.uploads;
+          if (!up) { console.warn('  channel not found:', handle); continue; }
+          let tok = '';
+          for (let p = 0; p < PAGES; p++) {
+            const j = await api('playlistItems', { part: 'contentDetails', maxResults: 50, playlistId: up, ...(tok ? { pageToken: tok } : {}) }, 1);
+            (j.items || []).forEach(x => want.set(x.contentDetails.videoId, { lang: g.lang, mood: g.mood }));
+            tok = j.nextPageToken; if (!tok) break;
+          }
+        } catch (e) { if (e instanceof Quota) throw e; console.warn('  skipped', handle, e.message); }
+      }
+      for (const q of g.queries || []) {
+        if (searches >= MAX_SEARCH) break;
+        try {
+          const j = await api('search', { part: 'id', type: 'video', videoCategoryId: 10, videoEmbeddable: 'true', maxResults: 50, q }, 100); searches++;
+          (j.items || []).forEach(x => x.id && x.id.videoId && !want.has(x.id.videoId) && want.set(x.id.videoId, { lang: g.lang, mood: g.mood }));
+        } catch (e) { if (e instanceof Quota) throw e; console.warn('  search failed', q, e.message); }
+      }
+      console.log(`${g.lang}:${g.mood}  candidates so far ${want.size}  units ${units}`);
+    }
+  } catch (e) { if (!(e instanceof Quota)) throw e; console.warn('Stopping early:', e.message); }
+
+  // re-check everything we already had (videos get deleted or stop allowing embedding) plus the new candidates
+  const meta = new Map();
+  for (const [lang, m] of Object.entries(existing)) for (const s of m.values()) if (!want.has(s.id)) want.set(s.id, { lang, mood: s.m, old: true });
+  const ids = [...want.keys()]; let checkedAll = true;
+  try {
+    for (let i = 0; i < ids.length; i += 50) {
+      const j = await api('videos', { part: 'snippet,contentDetails,status,statistics', id: ids.slice(i, i + 50).join(',') }, 1);
+      (j.items || []).forEach(v => meta.set(v.id, v));
+    }
+  } catch (e) { if (!(e instanceof Quota)) throw e; checkedAll = false; console.warn('Could not re-check every video:', e.message); }
+
+  const byLang = {}, seenName = new Set(); let added = 0, dropped = 0;
+  const keep = (lang, s) => { (byLang[lang] = byLang[lang] || []).push(s); };
+  for (const [id, w] of want) {
+    const oe = oldById.get(id), old = oe && oe.song, lang = oe ? oe.lang : w.lang; // a song already in the catalogue keeps its language
+    if (!lang) continue;
+    const v = meta.get(id);
+    if (!v) { if (old && !checkedAll) keep(lang, old); else dropped++; continue; } // songs we could not re-check survive a quota stop
+    const st = v.status || {}, secs = iso(v.contentDetails.duration), views = +(v.statistics && v.statistics.viewCount || 0);
+    if (st.embeddable === false || st.privacyStatus !== 'public' || secs < 120 || secs > 420 || JUNK.test(v.snippet.title) || (!old && views < MIN_VIEWS)) { dropped++; continue; }
+    const { name, artist } = nameArtist(v.snippet.title, v.snippet.channelTitle || '');
+    if (name.length < 2 || /[\u0900-\u097F\uAC00-\uD7AF]/.test(name)) { dropped++; continue; }
+    const key = norm(name) + '|' + norm(artist.split(',')[0]); if (seenName.has(key)) { dropped++; continue; } seenName.add(key);
+    if (!old) added++;
+    keep(lang, { id, t: name, a: artist, s: secs, m: w.mood });
+  }
+  const counts = {}; let total = 0;
+  for (const [lang, songs] of Object.entries(byLang)) {
+    songs.sort((a, b) => a.t.localeCompare(b.t));
+    fs.writeFileSync(path.join(OUT, lang + '.json'), JSON.stringify({ lang, updated: new Date().toISOString().slice(0, 10), songs }) + '\n');
+    counts[lang] = songs.length; total += songs.length;
+  }
+  fs.writeFileSync(path.join(OUT, 'index.json'), JSON.stringify({ updated: new Date().toISOString().slice(0, 10), total, langs: counts }, null, 1) + '\n');
+  console.log(`Done. ${total} songs (${added} new, ${dropped} dropped). Quota used: about ${units} units, ${searches} searches.`, counts);
+})().catch(e => { console.error('Build failed:', e.message); process.exit(1); });

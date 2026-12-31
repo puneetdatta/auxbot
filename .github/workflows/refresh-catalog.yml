@@ -1,0 +1,32 @@
+name: Refresh song catalogue
+
+# Rebuilds web/catalog/*.json from official YouTube channels, daily, so the Party mix keeps growing and dead videos drop out.
+# Needs one repository secret: YOUTUBE_API_KEY (a YouTube Data API v3 key from a Google Cloud project; see docs/CATALOG.md).
+on:
+  schedule:
+    - cron: '30 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build catalogue
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+        run: |
+          if [ -z "$YOUTUBE_API_KEY" ]; then echo "No YOUTUBE_API_KEY secret set, skipping."; exit 0; fi
+          node scripts/build-catalog.js
+      - name: Commit changes
+        run: |
+          git config user.name "auxbot-catalog"
+          git config user.email "actions@users.noreply.github.com"
+          git add web/catalog
+          git diff --cached --quiet || (git commit -m "Refresh song catalogue" && git push)
