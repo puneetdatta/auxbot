@@ -1,0 +1,8 @@
+node_modules/
+desktop/dist/
+desktop/web/
+# Personal voice clips are never committed. See web/voice/README.md
+web/voice/*.mp3
+web/voice/pack.json
+.env
+*.log

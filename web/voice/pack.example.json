@@ -1,0 +1,6 @@
+{
+  "open": ["voice/open.mp3"],
+  "close": ["voice/close.mp3"],
+  "next": ["voice/next01.mp3", "voice/next02.mp3"],
+  "hype": ["voice/hype01.mp3", "voice/hype02.mp3", "voice/hype03.mp3"]
+}

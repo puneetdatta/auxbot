@@ -1,0 +1,29 @@
+{
+  "name": "auxbot",
+  "version": "0.1.0",
+  "description": "AUXBOT: a virtual DJ that plays only the best part of every song.",
+  "author": "AUXBOT contributors",
+  "license": "MIT",
+  "main": "main.js",
+  "scripts": {
+    "prepare-web": "node prepare-web.js",
+    "start": "npm run prepare-web && electron .",
+    "dist": "npm run prepare-web && electron-builder",
+    "dist:win": "npm run prepare-web && electron-builder --win",
+    "dist:mac": "npm run prepare-web && electron-builder --mac",
+    "dist:linux": "npm run prepare-web && electron-builder --linux"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  },
+  "build": {
+    "appId": "party.auxbot.app",
+    "productName": "AUXBOT",
+    "files": ["main.js", "web/**/*", "build/icon.png"],
+    "directories": { "output": "dist" },
+    "win": { "target": ["nsis", "portable"], "icon": "build/icon.png" },
+    "mac": { "target": ["dmg"], "category": "public.app-category.music", "icon": "build/icon.png" },
+    "linux": { "target": ["AppImage"], "category": "Audio", "icon": "build/icon.png" }
+  }
+}
