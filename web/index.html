@@ -55,6 +55,8 @@ h1 .pk{color:var(--p)}
 .vbox{display:none;position:relative;flex:none;width:max(356px,min(44vw,640px));aspect-ratio:16/9;border-radius:18px;overflow:hidden;background:#000;box-shadow:0 30px 90px #000a,0 0 0 4px #fff2}
 .vbox iframe{position:absolute;inset:0;width:100%;height:100%;border:0;opacity:0;transition:opacity 1.2s;pointer-events:none}
 .stage.vid .cover{display:none}.stage.vid .vbox{display:block}
+/* Video off: YouTube's rules keep the player visible while it plays, so it shrinks to a small corner window and the cover art takes over */
+.stage.vidoff .vbox{display:block;position:fixed;right:14px;top:64px;width:168px;border-radius:12px;z-index:4;box-shadow:0 10px 30px #000a,0 0 0 2px #fff3;opacity:.9}
 @media(max-width:760px){.vbox{width:min(92vw,520px)}}
 /* PARTY */
 .party{position:fixed;inset:0;display:none;overflow:hidden;background:#000;z-index:5}
@@ -181,8 +183,9 @@ canvas{position:absolute;left:0;right:0;bottom:128px;width:100%;height:60px;z-in
       <button class="cb alt" id="skip">Next drop ⏭</button>
       <button class="cb" id="pauseB">Pause</button>
       <button class="cb" id="fullB">Play full</button>
+      <button class="cb" id="vidB" style="display:none">Video: on</button>
     </div>
-    <div class="hint">Space pause · N next · H hype · ← → jump around</div>
+    <div class="hint">Space pause · N next · H hype · V video · ← → jump around</div>
   </div>
   <div id="boom">DROP</div>
   <div class="pv" id="pv"><h2>Tonight's set</h2><p>The first songs, each starting at its best part. Drag to reorder, ✕ to drop one. More keep coming all night.</p><div class="pvl" id="pvl"></div><div class="pvbar"><button class="cb alt" id="pvBack">← Change answers</button><button class="cb" id="pvGo">Approve &amp; play</button></div></div>
@@ -639,9 +642,12 @@ document.addEventListener('keydown',e=>{
   if(k===' '||k==='Spacebar'){e.preventDefault();togglePause()}
   else if(k==='n'||k==='N'){skipNow()}
   else if(k==='h'||k==='H'){$('#hype').click()}
+  else if((k==='v'||k==='V')&&$('#vidB').style.display!=='none'){$('#vidB').click()}
   else if(k==='ArrowRight'){e.preventDefault();seekBy(10)}
   else if(k==='ArrowLeft'){e.preventDefault();seekBy(-10)}
 });
+
+$('#vidB').onclick=()=>{try{localStorage.vid=localStorage.vid==='off'?'on':'off'}catch(e){}if(cur)show()};
 
 /* ---------- the DJ brain ---------- */
 const bpmDist=(a,b)=>(!a||!b)?0:Math.min(Math.abs(a-b),Math.abs(a-2*b),Math.abs(2*a-b));
@@ -702,7 +708,9 @@ function tick(){
 }
 function show(){
   const t=cur.t;$('#title').textContent=clean(t.name);$('#artist').textContent=t.artist;
-  $('.stage').classList.toggle('vid',t.src==='yt');
+  const isYt=t.src==='yt',vOff=localStorage.vid==='off';
+  $('.stage').classList.toggle('vid',isYt&&!vOff);$('.stage').classList.toggle('vidoff',isYt&&vOff);
+  $('#vidB').style.display=isYt?'':'none';$('#vidB').textContent=vOff?'Video: off':'Video: on';
   $('#cover').style.backgroundImage=`url('${t.art}')`;$('#bg').style.backgroundImage=`url('${t.art}')`;
 }
 function speak(s){if(!('speechSynthesis'in window))return;const u=new SpeechSynthesisUtterance(s);u.rate=.96;u.pitch=1;u.volume=1;const v=pickVoice();if(v){u.voice=v;u.lang=v.lang}u.onstart=()=>duck(true);u.onend=u.onerror=()=>duck(false);speechSynthesis.speak(u)}
