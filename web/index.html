@@ -236,7 +236,7 @@ function analyse(buf){
 }
 function smooth(a,w){const o=new Float32Array(a.length);for(let i=0;i<a.length;i++){let s=0,c=0;for(let j=-w;j<=w;j++){const k=i+j;if(k>=0&&k<a.length){s+=a[k];c++}}o[i]=s/c}return o}
 function pickHook(t){
-  const N=t.env.length,hop=t.hop,L=Math.min(S.hookLen,t.dur*.92),Lh=Math.max(4,Math.min(N,Math.round(L/hop))),sm=smooth(t.env,2);
+  const N=t.env.length,hop=t.hop,L=Math.min(lenFor(t),t.dur*.92),Lh=Math.max(4,Math.min(N,Math.round(L/hop))),sm=smooth(t.env,2);
   const P=new Float64Array(N+1);for(let i=0;i<N;i++)P[i+1]=P[i]+sm[i];
   let best=0,bs=-1e9;
   for(let s=0;s+Lh<=N;s++){const mean=(P[s+Lh]-P[s])/Lh,head=(P[Math.min(N,s+4)]-P[s])/4,before=s>=12?(P[s]-P[s-12])/12:head,sc=mean+.9*Math.max(0,head-before);if(sc>bs){bs=sc;best=s}}
@@ -256,6 +256,12 @@ function estBpm(t){
   const y0=ac[bl-1],y1=ac[bl],y2=ac[bl+1],den=y0-2*y1+y2,d=den?.5*(y0-y2)/den:0;
   let bpm=60/((bl+d)*t.fh);while(bpm<85)bpm*=2;while(bpm>170)bpm/=2;return bpm;
 }
+/* Variety: every song gets its own stay time, so the set has quick hits (~13-27s), medium plays (~30-48s) and long rides (~50-75s). Previews are only 30s, so there the choice is a short hit or nearly the whole preview. */
+function hash01(s){let h=2166136261;for(const c of String(s)){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return((h>>>0)%1000)/1000}
+function lenFor(t){const h=hash01(t.id||t.name);if(!t.src)return h<.35?13+h*20:27;return h<.3?18+h*30:h<.75?30+(h-.3)*40:50+(h-.75)*100}
+/* Skip things that are not real songs: instrumentals, karaoke, ringtones, "tune" clips, themes, slowed/8D edits, covers. */
+const JUNK=/\b(instrumental|karaoke|ringtones?|tunes?|bgm|background (music|score)|theme|reprise|lo-?fi|slowed|reverb|8d|sped up|status|whatsapp|flute|sitar|piano|violin|guitar version|cover|originals? score)\b/i;
+const junkName=n=>JUNK.test(n||'');
 function rank(){const r=pool.filter(t=>t.ready).sort((a,b)=>a.energy-b.energy);r.forEach((t,i)=>t.rank=r.length>1?i/(r.length-1):.8)}
 
 /* ---------- finding songs (Apple/iTunes search: no login, 30s previews of each song's best part) ---------- */
@@ -270,7 +276,7 @@ async function buildPool(){
   const seen=new Set(),out=[];
   const fromArtists=res.slice(qs.length).flat(),rest=res.slice(0,qs.length).flat();
   for(const r of[...shuffle(fromArtists),...shuffle(rest)]){
-    if(!r.previewUrl||!r.trackName)continue;const key=clean(r.trackName).toLowerCase();
+    if(!r.previewUrl||!r.trackName||junkName(r.trackName)||junkName(r.collectionName)||(r.trackTimeMillis&&r.trackTimeMillis<120000))continue;const key=clean(r.trackName).toLowerCase();
     if(seen.has(r.trackId)||seen.has(key))continue;seen.add(r.trackId);seen.add(key);out.push(toTrack(r));
   }
   return out.slice(0,70);
@@ -329,7 +335,7 @@ const toSp=r=>({id:'sp:'+r.id,name:r.name,artist:r.artists.map(a=>a.name).join('
 async function spPool(){
   const g=p=>spApi(p).catch(()=>null);
   const [a,b,c]=await Promise.all([g('/me/top/tracks?limit=50&time_range=medium_term'),g('/me/top/tracks?limit=50&time_range=short_term'),g('/me/tracks?limit=50')]);
-  const items=[...(a&&a.items||[]),...(b&&b.items||[]),...(c&&c.items||[]).map(x=>x.track)].filter(r=>r&&r.uri&&r.is_playable!==false&&r.duration_ms>60000);
+  const items=[...(a&&a.items||[]),...(b&&b.items||[]),...(c&&c.items||[]).map(x=>x.track)].filter(r=>r&&r.uri&&r.is_playable!==false&&r.duration_ms>100000&&!junkName(r.name));
   const seen=new Set(),out=[];for(const r of shuffle(items)){if(seen.has(r.id))continue;seen.add(r.id);out.push(toSp(r))}
   return out.slice(0,70);
 }
@@ -345,7 +351,8 @@ async function enrichSp(t){
     if(m){const buf=await ctx.decodeAudioData(await(await fetch(m.previewUrl)).arrayBuffer());const tmp={dur:buf.duration,...analyse(buf)};pickHook(tmp);t.energy=tmp.energy;t.bpm=tmp.bpm}
   }catch(e){}
   if(t.energy==null){const e=pool.filter(x=>x.ready).map(x=>x.energy).sort();t.energy=e.length?e[Math.floor(e.length/2)]:.12;t.bpm=0}
-  t.start=t.dur<110?t.dur*.25:Math.min(75,Math.max(22,t.dur*.28));t.end=Math.min(t.dur-3,t.start+S.spLen);
+  // Guess where the hype is: first chorus usually lands at 25-35% of the song. Vary it per song so a set doesn't all enter at the same point.
+  const fr=.25+.1*hash01('s'+(t.id||t.name));t.start=t.dur<110?t.dur*fr:Math.min(80,Math.max(22,t.dur*fr));t.end=Math.min(t.dur-3,t.start+lenFor(t));
   t.ready=true;rank();
 }
 let spReady=null;
@@ -411,7 +418,7 @@ async function ytVideos(ids){
   const out=[];
   for(let i=0;i<ids.length;i+=50){
     const j=await ytApi('videos?part=snippet,contentDetails,status&id='+ids.slice(i,i+50).join(',')).catch(()=>({items:[]}));
-    for(const v of j.items||[]){if(v.status&&v.status.embeddable===false)continue;const t=toYt(v);if(t.dur>=90&&t.dur<=660)out.push(t)}
+    for(const v of j.items||[]){if(v.status&&v.status.embeddable===false)continue;const t=toYt(v);if(t.dur>=100&&t.dur<=660&&!junkName(t.name))out.push(t)}
   }
   return out;
 }
@@ -560,6 +567,7 @@ $('#go').onclick=async()=>{
   $('#err').textContent='';const sp=S.source==='spotify';
   if(sp){if(!SP.me){$('#err').textContent='Connect your Spotify first.';return}if(SP.me.product!=='premium'){$('#err').textContent='Spotify Premium is needed to play full songs.';return}}
   else if(S.source==='yt'){if(!YTM.me){$('#err').textContent='Connect YouTube Music first.';return}}
+  else if(S.source==='jio'){$('#err').textContent='JioSaavn is not available yet. Pick Spotify, YouTube Music or Demo mix.';return}
   else if(!S.langs.size&&!S.artists.size){$('#err').textContent='Pick at least one language or artist.';return}
   initAudio();try{master.gain.cancelScheduledValues(0);master.gain.setValueAtTime(.92,ctx.currentTime)}catch(e){}document.body.classList.add('on-party');$('#load').style.display='flex';$('#loadp').textContent='Finding tonight\'s songs…';
   if(sp){$('#loadp').textContent='Connecting to Spotify…';try{await spPlayerInit()}catch(e){endParty();$('#err').textContent=e.message;return}$('#loadp').textContent='Reading your music…'}
