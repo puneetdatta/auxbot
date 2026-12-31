@@ -31,6 +31,8 @@ Open **http://127.0.0.1:8765/** (use `127.0.0.1`, not `localhost`; Spotify rejec
 
 To connect Spotify or YouTube Music, follow [docs/SETUP-GUIDE.md](docs/SETUP-GUIDE.md). You create your own free Client IDs and paste them into the app once.
 
+**Hosting for friends?** Put your Client IDs in `web/config.js` and everyone who opens your copy just taps **Connect**, with no developer steps. See [docs/HOST-GUIDE.md](docs/HOST-GUIDE.md), including how to add friends to the allowed-users lists.
+
 ## On your phone
 
 1. Put the `web/` folder on any HTTPS host. The easiest is **GitHub Pages**: this repo has a workflow for it (Settings, Pages, Source: GitHub Actions).

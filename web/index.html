@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#08060c"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/icon-192.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="AUXBOT"><title>AUXBOT · the DJ that only plays the drop</title>
+<script src="config.js"></script><meta name="theme-color" content="#08060c"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/icon-192.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="AUXBOT"><title>AUXBOT · the DJ that only plays the drop</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -295,12 +295,14 @@ function pump(){
 }
 
 /* ---------- Spotify (official login, PKCE, no server needed; Premium required to play) ---------- */
-const SP={cid:localStorage.spCid||'',tok:JSON.parse(localStorage.spTok||'null'),me:null,dev:null,player:null};
+/* Optional shared Client IDs (web/config.js). When the host fills them in, friends just tap "Connect" and never see a developer screen. */
+const CFG=window.AUXBOT_CONFIG||{};
+const SP={cid:localStorage.spCid||CFG.spotifyClientId||'',tok:JSON.parse(localStorage.spTok||'null'),me:null,dev:null,player:null};
 const SP_SCOPES='streaming user-read-email user-read-private user-top-read user-library-read user-modify-playback-state user-read-playback-state';
 const redirectUri=()=>location.origin+location.pathname;
 const b64=buf=>btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 async function spLogin(){
-  const cid=($('#spCid').value||'').trim();if(!cid){$('#spErr').textContent='Paste your Client ID first.';return}
+  const el=$('#spCid'),cid=((el&&el.value)||SP.cid||'').trim();if(!cid){$('#spErr').textContent='Paste your Client ID first.';return}
   localStorage.spCid=SP.cid=cid;
   const ver=b64(crypto.getRandomValues(new Uint8Array(48))),st=b64(crypto.getRandomValues(new Uint8Array(12)));
   const chal=b64(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(ver)));
@@ -382,11 +384,11 @@ function startSp(n,delay){
 }
 
 /* ---------- YouTube Music (Google sign-in + YouTube's own visible embedded player) ---------- */
-const YTM={cid:localStorage.ytCid||'',tok:null,exp:0,me:null,lists:[],sel:new Set(),client:null,players:[],idx:0};
+const YTM={cid:localStorage.ytCid||CFG.googleClientId||'',tok:null,exp:0,me:null,lists:[],sel:new Set(),client:null,players:[],idx:0};
 let gisP=null;
 const gisLoad=()=>gisP||(gisP=new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.onload=res;s.onerror=()=>{gisP=null;rej(new Error('Could not load Google sign-in.'))};document.head.appendChild(s)}));
 async function ytLogin(){
-  const cid=($('#ytCid').value||'').trim();if(!cid){$('#ytErr').textContent='Paste your Client ID first.';return}
+  const el=$('#ytCid'),cid=((el&&el.value)||YTM.cid||'').trim();if(!cid){$('#ytErr').textContent='Paste your Client ID first.';return}
   localStorage.ytCid=YTM.cid=cid;
   try{await gisLoad()}catch(e){$('#ytErr').textContent=e.message;return}
   YTM.client=google.accounts.oauth2.initTokenClient({client_id:cid,scope:'https://www.googleapis.com/auth/youtube.readonly',
@@ -467,10 +469,12 @@ function renderSrc(){
   const p=$('#panel');p.hidden=S.source==='apple';
   if(S.source==='spotify'){
     p.innerHTML=SP.me?`<h4>✓ Connected as ${esc(SP.me.display_name||SP.me.id)}</h4><div>The set is built from your top tracks and liked songs. ${SP.me.product==='premium'?'':'<div class="warn">This account is not Premium, so full songs will not play. Premium is a Spotify rule.</div>'}</div><div class="prow"><button class="pb alt" id="spOut">Disconnect</button></div>`
+    :(CFG.spotifyClientId&&SP.cid===CFG.spotifyClientId)?`<h4>Connect your Spotify</h4><div>Tap the button, log in to Spotify and allow access. Spotify Premium is needed for full songs.</div><div class="prow"><button class="pb" id="spConnect">Connect Spotify</button></div>${location.hostname==='localhost'?'<div class="warn">Spotify does not accept "localhost". Open this page at <code>http://127.0.0.1:'+location.port+'/</code> instead.</div>':''}<div class="warn">If Spotify says you are not registered for this app, send the host your Spotify email so they can add you.</div><div class="warn" id="spErr"></div>`
     :`<h4>Connect your Spotify</h4><ol><li>Open <code>developer.spotify.com/dashboard</code> and create an app (tick "Web Playback SDK").</li><li>Add this Redirect URI to it: <code id="ruri">${esc(redirectUri())}</code></li><li>Paste the app's Client ID here:</li></ol><div class="prow"><input id="spCid" placeholder="Client ID" value="${esc(SP.cid)}" autocomplete="off"><button class="pb" id="spConnect">Connect Spotify</button></div>${location.hostname==='localhost'?'<div class="warn">Spotify does not accept "localhost". Open this page at <code>http://127.0.0.1:'+location.port+'/</code> instead.</div>':''}<div class="warn" id="spErr"></div>`;
   }else if(S.source==='yt'){
     gisLoad().catch(()=>{});
     p.innerHTML=YTM.me?`<h4>✓ Connected as ${esc(YTM.me)}</h4><div>The set is built from your liked videos plus the playlists you pick (or your first three). Each song plays as its video, as YouTube requires.</div><div class="prow">${YTM.lists.map(l=>`<button class="chip ${YTM.sel.has(l.id)?'on':''}" data-pl="${esc(l.id)}">${esc(l.title)}</button>`).join('')}</div><div class="prow"><button class="pb alt" id="ytOut">Disconnect</button></div>`
+    :(CFG.googleClientId&&YTM.cid===CFG.googleClientId)?`<h4>Connect YouTube Music</h4><div>Tap the button and sign in with Google. AUXBOT only reads your playlists and liked videos.</div><div class="prow"><button class="pb" id="ytConnect">Connect with Google</button></div><div class="warn">Google may say it "hasn't verified this app". That is normal while it is in testing: choose Advanced, then continue. If Google blocks you, send the host your Google email so they can add you.</div><div class="warn" id="ytErr"></div>`
     :`<h4>Connect YouTube Music</h4><ol><li>At <code>console.cloud.google.com</code> create a project and turn on "YouTube Data API v3".</li><li>Set up the OAuth consent screen as "External" and add your own Google account as a Test user.</li><li>Create an "OAuth client ID" of type Web application. Under Authorized JavaScript origins add: <code>${esc(location.origin)}</code></li><li>Paste the Client ID here:</li></ol><div class="prow"><input id="ytCid" placeholder="Client ID" value="${esc(YTM.cid)}" autocomplete="off"><button class="pb" id="ytConnect">Connect with Google</button></div><div class="warn">Google will say the app is "unverified". That is normal for your own app: choose Advanced, then continue.</div><div class="warn" id="ytErr"></div>`;
   }else if(S.source==='jio'){
     p.innerHTML=`<h4>JioSaavn</h4>JioSaavn does not offer a public API or login for outside apps. This one needs a partnership with them, so it is not possible yet. Spotify and the Instant mix work today.`;
