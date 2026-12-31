@@ -464,8 +464,11 @@ async function ytPool(){
    Your library is filtered by the picks (title, artist and channel words). If too few songs match,
    a few searches fetch more. Searches cost YouTube quota (about 100 units each), so at most 3 per party. */
 const HINTS={bolly:/bollywood|hindi|t-series|zee music|pritam|sunidhi|vishal|shekhar|sony music india/i,punjabi:/punjabi|panjabi|diljit|aujla|guru randhawa|harrdy|daler|sidhu|speed records|ap dhillon/i,hiphop:/hip.?hop|badshah|raftaar|divine|emiway|honey singh|\brap\b/i,retro:/retro|kishore|rafi|lata|90s|80s|70s|bappi|evergreen|old is gold/i,sufi:/sufi|arijit|atif|shreya|romantic|ghoshal|rahat/i,south:/tamil|telugu|kannada|malayalam|anirudh|rahman|devi sri|thaman|sid sriram/i,eng:/english|billboard|taylor swift|weeknd|dua lipa|ed sheeran|edm|\bpop\b/i};
+/* Does this song belong to a picked artist? The whole name must match ("Singh" alone does not), ignoring spaces, dots and case, so "AP Dhillon" finds "APDHILLON" and "A.R. Rahman" finds "A R Rahman". */
+const nz=s=>String(s).toLowerCase().replace(/[^a-z0-9]/g,'');
+function nameHit(a,h){const full=nz(a),hh=nz(h);if(full.length>=3&&hh.includes(full))return true;const ws=a.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);return ws.length>1&&ws.every(w=>w.length>=3&&hh.includes(w))}
 function tasteScore(t){let s=0;const h=(t.name+' '+t.artist).toLowerCase();
-  for(const a of S.artists){const w=a.toLowerCase();if(h.includes(w)||w.split(/\s+/).filter(x=>x.length>3).some(x=>h.includes(x)))s+=2}
+  for(const a of S.artists){if(nameHit(a,h))s+=2}
   for(const k of S.langs)if(HINTS[k]&&HINTS[k].test(h))s+=1;return s}
 async function searchMore(){
   const qs=[...[...S.artists].slice(0,2).map(a=>a+' songs'),...[...S.langs].slice(0,2).map(k=>pick(LANG[k][1]))].slice(0,3),out=[];
@@ -570,16 +573,20 @@ function catAll(){
     t.start=st;t.end=en;return t;
   }).filter(Boolean);
 }
-const artistHit=t=>[...S.artists].some(a=>{const w=a.toLowerCase();const h=(t.name+' '+t.artist).toLowerCase();return h.includes(w)||w.split(/\s+/).filter(x=>x.length>3).some(x=>h.includes(x))});
+const artistHit=t=>[...S.artists].some(a=>nameHit(a,t.name+' '+t.artist));
 function catPool(){
-  const all=catAll();if(!S.langs.size&&!S.artists.size)return all;
+  const all=catAll();all.forEach(t=>{t.fav=S.artists.size>0&&artistHit(t)}); /* picked artists' songs get a boost in pickNext */
+  if(!S.langs.size&&!S.artists.size)return all;
   let hit=all.filter(t=>t.keys.some(k=>S.langs.has(k))||(S.artists.size&&artistHit(t)));
   if(S.artists.size&&!S.langs.size)hit=all.filter(artistHit);
-  if(hit.length<8){
-    /* too few matches: top up with songs in the same language family first, then anything */
-    toast('Only a few songs for those picks so far, mixing in similar ones');
-    const ids=new Set(hit.map(t=>t.id)),fam=new Set(hit.map(t=>t.lang)),rest=all.filter(t=>!ids.has(t.id));
-    hit=[...hit,...shuffle(rest.filter(t=>fam.has(t.lang))),...shuffle(rest.filter(t=>!fam.has(t.lang)))].slice(0,40);
+  const miss=[...S.artists].filter(a=>!all.some(t=>nameHit(a,t.name+' '+t.artist)));
+  if(miss.length)toast('No songs by '+miss.join(', ')+' in the catalogue yet');
+  const few=hit.length<8,CAP=few?40:150;
+  if(few||(S.artists.size&&hit.length<CAP)){
+    /* too few matches (or a small artist list that would repeat all night): top up with songs in the same language family, then anything if it is really few */
+    if(few)toast('Only a few songs for those picks so far, mixing in similar ones');
+    const ids=new Set(hit.map(t=>t.id)),fam=new Set([...hit.map(t=>t.lang),...[...S.langs].flatMap(k=>all.filter(t=>t.keys.includes(k)).slice(0,1).map(t=>t.lang))]),rest=all.filter(t=>!ids.has(t.id));
+    hit=[...hit,...shuffle(rest.filter(t=>fam.has(t.lang))),...(few?shuffle(rest.filter(t=>!fam.has(t.lang))):[])].slice(0,CAP);
   }
   return hit;
 }
@@ -669,7 +676,9 @@ function pickNext(prev,i){
   let c=pool.filter(t=>t.ready&&!taken.has(t.id));if(!c.length)c=pool.filter(t=>t.ready&&!S.banned.has(t.id)&&(!prev||t.id!==prev.id)&&!upNext.includes(t));
   if(S.phase==='bang'){const h=c.filter(t=>t.rank>=.5);if(h.length)c=h}
   let best=null,bs=-1e9;const tg=target(i);
-  for(const t of c){const sc=-2.5*Math.abs(t.rank-tg)-bpmDist(prev&&prev.bpm,t.bpm)/25+Math.random()*.3;if(sc>bs){bs=sc;best=t}}
+  /* Picked artists: keep about half the songs theirs (three quarters if no language was picked), spread through the night. A flat bonus would play all of them first. */
+  let needFav=false;if(S.artists.size&&c.some(t=>t.fav)){const last=recent.slice(-6).map(id=>pool.find(p=>p.id===id)).filter(Boolean);needFav=last.filter(t=>t.fav).length<last.length*(S.langs.size?.5:.75)+.01}
+  for(const t of c){const sc=-2.5*Math.abs(t.rank-tg)-bpmDist(prev&&prev.bpm,t.bpm)/25+Math.random()*.3+(needFav&&t.fav?3:needFav?-3:0);if(sc>bs){bs=sc;best=t}}
   return best;
 }
 function fillUp(){
