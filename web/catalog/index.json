@@ -1,11 +1,11 @@
 {
- "updated": "2026-12-31",
- "total": 3696,
+ "updated": "2027-01-01",
+ "total": 3828,
  "langs": {
-  "hindi": 1408,
-  "punjabi": 969,
-  "english": 985,
-  "tamil": 180,
-  "telugu": 154
+  "hindi": 1452,
+  "punjabi": 1003,
+  "tamil": 196,
+  "telugu": 192,
+  "english": 985
  }
 }
