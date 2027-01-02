@@ -58,6 +58,14 @@ h1 .pk{color:var(--p)}
 /* Video off: YouTube's rules keep the player visible while it plays, so it shrinks to a small corner window and the cover art takes over */
 .stage.vidoff .vbox{display:block;position:fixed;right:14px;top:64px;width:168px;border-radius:12px;z-index:4;box-shadow:0 10px 30px #000a,0 0 0 2px #fff3;opacity:.9}
 @media(max-width:760px){.vbox{width:min(92vw,520px)}}
+/* Full screen: the song's video fills the screen; tap it to show a small control bar */
+body.fs .top,body.fs .dock,body.fs #viz,body.fs .req,body.fs .stage>.cover,body.fs .stage>.info{display:none!important}
+body.fs .stage{padding:0}
+body.fs .vbox{display:block!important;position:fixed!important;inset:0;width:100vw!important;height:100vh!important;aspect-ratio:auto;border-radius:0!important;z-index:50;box-shadow:none!important;opacity:1!important;background:#000}
+#fsBar{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:60;display:none;gap:10px}
+body.fs #fsBar.show{display:flex}
+.resume{display:flex;align-items:center;justify-content:space-between;gap:12px;border:2px solid #ffffff30;border-radius:16px;padding:12px 16px;margin:22px 0 0;background:#15101f}
+.resume[hidden]{display:none}.resume small{display:block;color:#8e84a8;letter-spacing:.12em;font-size:11px;margin-bottom:3px}.resume b{font-size:15px}
 /* PARTY */
 .party{position:fixed;inset:0;display:none;overflow:hidden;background:#000;z-index:5}
 body.on-party .party{display:block}
@@ -153,6 +161,7 @@ canvas{position:absolute;left:0;right:0;bottom:128px;width:100%;height:60px;z-in
   <form class="add" id="addf"><input id="artIn" placeholder="Add any artist…" autocomplete="off"><button class="chip on" type="submit">+</button></form>
   </div>
 
+  <div class="resume" id="resume" hidden><div><small>PICK UP WHERE YOU LEFT OFF</small><b id="resumeT"></b></div><button class="chip on" id="resumeB" type="button">Resume</button></div>
   <button class="go" id="go">Start the party →</button>
   <div class="err" id="err"></div>
   <div class="soon">Demo mix needs no login and plays 30-second previews (personal use only). Connect Spotify or YouTube Music for your own music.</div>
@@ -175,6 +184,7 @@ canvas{position:absolute;left:0;right:0;bottom:128px;width:100%;height:60px;z-in
     </div>
   </div>
   <canvas id="viz" width="1200" height="90"></canvas>
+  <div id="fsBar"><button class="cb" id="fsP">Pause</button><button class="cb alt" id="fsN">Next ⏭</button><button class="cb" id="fsX">✕ Exit</button></div>
   <div class="req" id="req"><input id="reqIn" placeholder="Request a song or artist…"><button id="reqGo">QUEUE</button></div>
   <div class="dock">
     <div class="q"><small>UP NEXT</small><div class="q" id="q"></div></div>
@@ -219,17 +229,17 @@ const LANG={
 };
 const VIBE={arc:'Full night',warm:'Warming up',peak:'Peak',bang:'Only bangers',wind:'Winding down'};
 const ARTISTS=['Yo Yo Honey Singh','Badshah','Diljit Dosanjh','Arijit Singh','Neha Kakkar','Karan Aujla','Mika Singh','A.R. Rahman'];
-const S={phase:'arc',mc:false,vmode:'off',hookLen:27,spLen:45,source:'cat',langs:new Set(['bolly','punjabi']),artists:new Set(),queue:[],banned:new Set()};
+const S={phase:'arc',mc:false,vmode:'off',hookLen:27,spLen:45,source:'cat',langs:new Set(),artists:new Set(),queue:[],banned:new Set()};
 
 /* ---------- home ---------- */
 $('#tk').innerHTML=Array(8).fill('Every song starts at the drop ✦ The aux, handled ✦ Hindi · Punjabi · Retro · Hip-hop ✦ ').join('');
-function renderChips(){
+function renderChips(){savePrefs();if(typeof renderResume==='function')renderResume();
   $('#langs').innerHTML=Object.entries(LANG).map(([k,v])=>`<button class="chip ${S.langs.has(k)?'on':''}" data-k="${k}">${v[0]}</button>`).join('');
   $('#vibes').innerHTML=Object.entries(VIBE).map(([k,v])=>`<button class="chip vb ${S.phase===k?'on':''}" data-k="${k}">${v}</button>`).join('');
   $('#arts').innerHTML=[...new Set([...ARTISTS,...S.artists])].map(a=>`<button class="chip ${S.artists.has(a)?'on':''}" data-k="${esc(a)}">${esc(a)}</button>`).join('');
 }
 let VMODES=[['off','Off'],['robot','Robot']];
-function setMode(m){S.vmode=m;S.mc=m==='robot';if(!S.mc&&window.speechSynthesis)speechSynthesis.cancel();renderVoice()}
+function setMode(m){S.vmode=m;savePrefs();S.mc=m==='robot';if(!S.mc&&window.speechSynthesis)speechSynthesis.cancel();renderVoice()}
 function renderVoice(){$('#voice').innerHTML=VMODES.map(([v,n])=>`<button class="chip vb ${S.vmode===v?'on':''}" data-v="${v}">${n}</button>`).join('');const b=$('#mcB');if(b){b.textContent='Voice: '+VMODES.find(x=>x[0]===S.vmode)[1].toLowerCase();b.classList.toggle('off',S.vmode==='off')}renderVoiceOpts()}
 $('#voice').onclick=e=>{const v=e.target.dataset.v;if(v)setMode(v)};
 /* Optional recorded DJ lines. Put your own clips in web/voice/ and list them in web/voice/pack.json (see voice/README.md). Without a pack.json the "My voice" mode is hidden. */
@@ -247,6 +257,14 @@ $('#langs').onclick=e=>{const k=e.target.dataset.k;if(!k)return;S.langs.has(k)?S
 $('#vibes').onclick=e=>{const k=e.target.dataset.k;if(!k)return;S.phase=k;renderChips()};
 $('#arts').onclick=e=>{const k=e.target.dataset.k;if(!k)return;S.artists.has(k)?S.artists.delete(k):S.artists.add(k);renderChips()};
 $('#addf').onsubmit=e=>{e.preventDefault();const v=$('#artIn').value.trim();if(v){S.artists.add(v);$('#artIn').value='';renderChips()}};
+/* Remember the choices on this device, so reopening the app starts where you left off */
+function savePrefs(){try{localStorage.auxPrefs=JSON.stringify({langs:[...S.langs],artists:[...S.artists],phase:S.phase,vmode:S.vmode})}catch(e){}}
+function loadPrefs(){try{const p=JSON.parse(localStorage.auxPrefs||'null');if(!p)return;
+  if(Array.isArray(p.langs))S.langs=new Set(p.langs.filter(k=>LANG[k]));
+  if(Array.isArray(p.artists))S.artists=new Set(p.artists.slice(0,30).map(String));
+  if(p.phase&&VIBE[p.phase])S.phase=p.phase;
+  if(p.vmode&&VMODES.some(m=>m[0]===p.vmode)){S.vmode=p.vmode;S.mc=p.vmode==='robot'}}catch(e){}}
+loadPrefs();
 renderChips();renderVoice();
 
 /* ---------- audio + analysis ---------- */
@@ -502,7 +520,7 @@ function ytInit(){
     window.onYouTubeIframeAPIReady=()=>{let n=0;
       const mk=id=>new YT.Player(id,{width:'100%',height:'100%',playerVars:{playsinline:1,controls:0,rel:0,disablekb:1,iv_load_policy:3,origin:location.origin},events:{onReady:()=>{if(++n===2)res()},onError:e=>{toast('A video would not play, skipping');if(cur&&cur.p===e.target)setTimeout(()=>transition(true),300)}}});
       YTM.players=[mk('ytA'),mk('ytB')]};
-    const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';s.onerror=()=>rej(new Error('Could not load the YouTube player.'));document.head.appendChild(s);
+    const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';s.onerror=()=>rej(new Error(navigator.onLine?'Could not load the YouTube player. Try again in a moment.':OFFMSG));document.head.appendChild(s);
     setTimeout(()=>rej(new Error('The YouTube player did not respond.')),20000);
   });
   ytReadyP.catch(()=>{ytReadyP=null});return ytReadyP;
@@ -539,7 +557,7 @@ function renderSrc(){
     p.innerHTML=`<h4>JioSaavn</h4>JioSaavn does not offer a public API or login for outside apps. This one needs a partnership with them, so it is not possible yet. Spotify and the Instant mix work today.`;
   }
 }
-$('#srcs').onclick=e=>{const k=e.target.closest('[data-k]');if(!k)return;S.source=k.dataset.k;localStorage.src=S.source;renderSrc()};
+$('#srcs').onclick=e=>{const k=e.target.closest('[data-k]');if(!k)return;S.source=k.dataset.k;localStorage.src=S.source;renderSrc();renderResume()};
 $('#panel').onclick=e=>{const id=e.target.id,pl=e.target.dataset&&e.target.dataset.pl;
   if(id==='spConnect')spLogin();else if(id==='spOut')spLogout();else if(id==='ytConnect')ytLogin();else if(id==='ytOut')ytLogout();
   else if(pl){YTM.sel.has(pl)?YTM.sel.delete(pl):YTM.sel.add(pl);renderSrc()}};
@@ -549,6 +567,8 @@ $('#panel').onclick=e=>{const id=e.target.id,pl=e.target.dataset&&e.target.datas
    while a song plays; AUXBOT remembers your corrected start on this device. */
 const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 const CATMAP={'hindi:dance':['bolly'],'hindi:retro':['retro'],'hindi:romantic':['sufi'],'hindi:sufi':['sufi'],'hindi:hiphop':['hiphop'],'hindi:wedding':['bolly'],'hindi:party':['bolly'],'hindi:gym':[],'english:gym':[],tamil:['south'],telugu:['south'],english:['eng'],punjabi:['punjabi']};
+/* Wedding and Gym are themes: together with a language they narrow it (Bollywood + Wedding = Bollywood wedding songs). lk = which language chip a song belongs to. */
+const THEMES=['wedding','gym'],LANGKEYS={'hindi:gym':['bolly'],'english:gym':['eng'],'hindi:wedding':['bolly'],'punjabi:wedding':['punjabi'],'punjabi:gym':['punjabi']};
 const CATEN={dance:.17,party:.17,hiphop:.15,gym:.17,kuthu:.17,mass:.16,edm:.18,pop:.13,wedding:.15,retro:.11,romantic:.07,sufi:.07};
 const learned=()=>{try{return JSON.parse(localStorage.auxLearn||'{}')}catch(e){return{}}};
 /* Two sources, merged: web/catalog.js (hand-picked, can pin the best part) and web/catalog/*.json (built by scripts/build-catalog.js, thousands of songs, refreshed daily). */
@@ -567,7 +587,7 @@ function catAll(){
   const L=learned();
   return CATT=(CATROWS||[]).map(f=>{
     const[vid,name,artist,secs,tag,win]=f,dur=+secs,[lang,mood]=tag.split(':');
-    const t={id:'yt:'+vid,name,artist,art:'https://i.ytimg.com/vi/'+vid+'/hqdefault.jpg',src:'yt',vid,dur,tag,lang,keys:[...(CATMAP[tag]||CATMAP[lang]||[]),...(mood==='wedding'||mood==='gym'?[mood]:[])],ready:true,failed:false,preset:true,bpm:0,energy:(CATEN[mood]||.12)+hash01('e'+vid)*.05};
+    const t={id:'yt:'+vid,name,artist,art:'https://i.ytimg.com/vi/'+vid+'/hqdefault.jpg',src:'yt',vid,dur,tag,lang,keys:[...(CATMAP[tag]||CATMAP[lang]||[]),...(mood==='wedding'||mood==='gym'?[mood]:[])],lk:LANGKEYS[tag]||CATMAP[tag]||CATMAP[lang]||[],ready:true,failed:false,preset:true,bpm:0,energy:(CATEN[mood]||.12)+hash01('e'+vid)*.05};
     const h=hash01('len'+vid),len=h<.3?32+h*93:h<.8?55+(h-.3)*80:100+(h-.8)*250; /* 32-150 s, like a real DJ: some short, some long */
     let st=Math.round(dur*(.2+.12*hash01(vid))),en;
     if(win&&/^\d+-\d+$/.test(win)){[st,en]=win.split('-').map(Number)}
@@ -581,7 +601,14 @@ const artistHit=t=>[...S.artists].some(a=>nameHit(a,t.name+' '+t.artist));
 function catPool(){
   const all=catAll();all.forEach(t=>{t.fav=S.artists.size>0&&artistHit(t)}); /* picked artists' songs get a boost in pickNext */
   if(!S.langs.size&&!S.artists.size)return all;
-  let hit=all.filter(t=>t.keys.some(k=>S.langs.has(k))||(S.artists.size&&artistHit(t)));
+  const th=[...S.langs].filter(k=>THEMES.includes(k)),ln=[...S.langs].filter(k=>!THEMES.includes(k));
+  let hit;
+  if(th.length){
+    const themed=all.filter(t=>t.keys.some(k=>th.includes(k))),inter=ln.length?themed.filter(t=>t.lk.some(k=>ln.includes(k))):themed;
+    hit=inter;
+    if(ln.length&&inter.length<40){hit=[...inter,...themed.filter(t=>!inter.includes(t))];toast('Not many '+ln.map(k=>LANG[k][0]).join(' / ')+' '+th.join(' / ')+' songs yet, mixing in '+th.join(' / ')+' songs from other languages')}
+    if(S.artists.size)hit=[...new Set([...hit,...all.filter(artistHit)])];
+  }else hit=all.filter(t=>t.keys.some(k=>S.langs.has(k))||(S.artists.size&&artistHit(t)));
   if(S.artists.size&&!S.langs.size)hit=all.filter(artistHit);
   const miss=[...S.artists].filter(a=>!all.some(t=>nameHit(a,t.name+' '+t.artist)));
   if(miss.length)toast('No songs by '+miss.join(', ')+' in the catalogue yet');
@@ -618,6 +645,14 @@ function showPreview(list){
 function agent(msg,tag='DJ'){const e=$('#agent');if(e)e.innerHTML=`<b>${tag}</b>${esc(msg)}`}
 /* pause / resume everything (space bar) */
 let paused=false,wasPlaying=[];
+/* Keep the screen on while the party plays, and pick up again after the phone was locked or another app was in front.
+   YouTube itself stops its player when the screen locks (its rule, not ours), so we pause cleanly and resume when you come back. */
+let wl=null,autoPaused=false;
+async function keepAwake(on){try{if(on){if('wakeLock'in navigator&&!wl){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}}else if(wl){const w=wl;wl=null;await w.release()}}catch(e){wl=null}}
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){if(running&&!paused){autoPaused=true;togglePause();try{if(cur&&cur.p&&!wasPlaying.includes(cur.p))wasPlaying.push(cur.p)}catch(e){}}}
+  else{if(running)keepAwake(true);if(autoPaused){autoPaused=false;if(paused){togglePause();toast('Welcome back')}}}
+});
 function togglePause(){
   if(!running)return;
   if(!paused){
@@ -663,10 +698,27 @@ document.addEventListener('keydown',e=>{
 /* Full screen: the browser's own API. iPhone Safari has none for pages, so the button hides there (use Add to Home Screen instead, which opens without the browser bars). */
 const fsEl=document.documentElement,fsOk=!!(fsEl.requestFullscreen||fsEl.webkitRequestFullscreen);
 const inFs=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
-function fsLabel(){$('#fsB').textContent=inFs()?'⛶ Exit full screen':'⛶ Full screen'}
-if(!fsOk)$('#fsB').style.display='none';
-$('#fsB').onclick=async()=>{try{if(inFs())await(document.exitFullscreen||document.webkitExitFullscreen).call(document);else await(fsEl.requestFullscreen||fsEl.webkitRequestFullscreen).call(fsEl)}catch(e){}fsLabel()};
-document.addEventListener('fullscreenchange',fsLabel);document.addEventListener('webkitfullscreenchange',fsLabel);
+/* Full screen now makes the song's video fill the screen (the page's own layout, so it also works on iPhone, where the browser has no full-screen API). Tap the video for a small control bar. On Android it also turns the phone sideways. */
+const isFs=()=>document.body.classList.contains('fs');
+function fsLabel(){$('#fsB').textContent=isFs()||inFs()?'⛶ Exit full screen':'⛶ Full screen'}
+function showFsBar(){const b=$('#fsBar');b.classList.add('show');clearTimeout(b._t);b._t=setTimeout(()=>b.classList.remove('show'),3500)}
+function setFs(on){
+  const yt=!!(cur&&cur.t.src==='yt');
+  document.body.classList.toggle('fs',on&&yt);
+  if(on){try{const r=(fsEl.requestFullscreen||fsEl.webkitRequestFullscreen);if(r)Promise.resolve(r.call(fsEl)).catch(()=>{})}catch(e){}
+    try{screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{})}catch(e){}
+    if(yt){showFsBar();$('#fsP').textContent=paused?'Play':'Pause'}}
+  else{try{if(inFs())Promise.resolve((document.exitFullscreen||document.webkitExitFullscreen).call(document)).catch(()=>{})}catch(e){}
+    try{screen.orientation&&screen.orientation.unlock&&screen.orientation.unlock()}catch(e){}$('#fsBar').classList.remove('show')}
+  fsLabel();
+}
+$('#fsB').onclick=()=>setFs(!(isFs()||inFs()));
+const onFsChange=()=>{if(!inFs()&&isFs())setFs(false);fsLabel()};
+document.addEventListener('fullscreenchange',onFsChange);document.addEventListener('webkitfullscreenchange',onFsChange);
+$('#vbox').addEventListener('click',()=>{if(isFs())showFsBar()});
+$('#fsP').onclick=()=>{togglePause();$('#fsP').textContent=paused?'Play':'Pause';showFsBar()};
+$('#fsN').onclick=()=>{skipNow();showFsBar()};
+$('#fsX').onclick=()=>setFs(false);
 $('#vidB').onclick=()=>{try{localStorage.vid=localStorage.vid==='off'?'on':'off'}catch(e){}if(cur)show()};
 
 /* ---------- the DJ brain ---------- */
@@ -714,7 +766,7 @@ function transition(force){
   cur=n.t.src==='spotify'?startSp(n,cur?n.real:0):n.t.src==='yt'?startYt(n):startHandle(n);upNext.shift();recent.push(n.t.id);if(recent.length>25)recent.shift();played++;
   if(S.mc&&played>1&&played%3===0)announce(n.t);
   if(S.vmode==='rec'){if(played===1)clip('open');else if(played%3===0)clip('next')}
-  fillUp();pump();show();
+  fillUp();pump();show();saveLast();
   const nt=upNext[0];agent(nt?`Cutting at ${fmt(cur.t.end||0)}, then ${clean(nt.name)} at ${fmt(nt.start||0)}. Holding the energy.`:'Holding the energy.','AGENT');
 }
 function tick(){
@@ -734,6 +786,8 @@ function show(){
   $('.stage').classList.toggle('vid',isYt&&!vOff);$('.stage').classList.toggle('vidoff',isYt&&vOff);
   $('#vidB').style.display=isYt?'':'none';$('#vidB').textContent=vOff?'Video: off':'Video: on';
   $('#cover').style.backgroundImage=`url('${t.art}')`;$('#bg').style.backgroundImage=`url('${t.art}')`;
+  try{if('mediaSession'in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:clean(t.name),artist:t.artist,artwork:[{src:t.art}]});
+    navigator.mediaSession.setActionHandler('pause',()=>{if(!paused)togglePause()});navigator.mediaSession.setActionHandler('play',()=>{if(paused)togglePause()});navigator.mediaSession.setActionHandler('nexttrack',skipNow)}}catch(e){}
 }
 function speak(s){if(!('speechSynthesis'in window))return;const u=new SpeechSynthesisUtterance(s);u.rate=.96;u.pitch=1;u.volume=1;const v=pickVoice();if(v){u.voice=v;u.lang=v.lang}u.onstart=()=>duck(true);u.onend=u.onerror=()=>duck(false);speechSynthesis.speak(u)}
 const vscore=v=>(/natural|online/i.test(v.name)?50:0)+(/google/i.test(v.name)?20:0)+(/en-IN/i.test(v.lang)?15:/^en/i.test(v.lang)?8:0)+(v.localService?0:5);
@@ -756,14 +810,23 @@ function airhorn(){const t=ctx.currentTime;[440,466,622].forEach(f=>{const o=ctx
 function toast(m){const e=$('#toast');e.textContent=m;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),2200)}
 
 /* ---------- controls ---------- */
+const OFFMSG="You're offline. AUXBOT streams songs, so it needs the internet. Your picks are saved; come back when you're online.";
+function netNote(){const e=$('#err');if(!navigator.onLine)e.textContent=OFFMSG;else if(e.textContent===OFFMSG)e.textContent=''}
+addEventListener('online',netNote);addEventListener('offline',netNote);netNote();
+let resumeIds=null;
+/* "Pick up where you left off": the last song and the songs lined up after it are remembered on this device */
+function saveLast(){try{if(S.source!=='cat'||!cur||cur.t.src!=='yt')return;localStorage.auxLast=JSON.stringify({n:clean(cur.t.name)+' · '+cur.t.artist,ids:[cur.t.vid,...upNext.map(t=>t.vid),...S.queue.slice(0,24).map(t=>t.vid)],at:Date.now()})}catch(e){}}
+function renderResume(){const b=$('#resume');if(!b)return;try{const l=JSON.parse(localStorage.auxLast||'null');if(l&&Array.isArray(l.ids)&&l.ids.length&&Date.now()-l.at<7*864e5&&S.source==='cat'){$('#resumeT').textContent=l.n||'your last party';b.hidden=false;return}}catch(e){}b.hidden=true}
+$('#resumeB').onclick=()=>{try{resumeIds=JSON.parse(localStorage.auxLast).ids}catch(e){resumeIds=null}$('#go').click()};
 $('#go').onclick=async()=>{
   $('#err').textContent='';const sp=S.source==='spotify';
+  if(!navigator.onLine){$('#err').textContent=OFFMSG;resumeIds=null;return}
   if(sp){if(!SP.me){$('#err').textContent='Connect your Spotify first.';return}if(SP.me.product!=='premium'){$('#err').textContent='Spotify Premium is needed to play full songs.';return}}
   else if(S.source==='yt'){if(!YTM.me){$('#err').textContent='Connect YouTube Music first.';return}}
   else if(S.source==='jio'){$('#err').textContent='JioSaavn is not available yet. Pick Party mix, Spotify or YouTube Music.';return}
   else if(S.source==='cat'){}
   else if(!S.langs.size&&!S.artists.size){$('#err').textContent='Pick at least one language or artist.';return}
-  initAudio();try{master.gain.cancelScheduledValues(0);master.gain.setValueAtTime(.92,ctx.currentTime)}catch(e){}document.body.classList.add('on-party');$('#load').style.display='flex';$('#loadp').textContent='Finding tonight\'s songs…';
+  keepAwake(true);initAudio();try{master.gain.cancelScheduledValues(0);master.gain.setValueAtTime(.92,ctx.currentTime)}catch(e){}document.body.classList.add('on-party');$('#load').style.display='flex';$('#loadp').textContent='Finding tonight\'s songs…';
   if(sp){$('#loadp').textContent='Connecting to Spotify…';try{await spPlayerInit()}catch(e){endParty();$('#err').textContent=e.message;return}$('#loadp').textContent='Reading your music…'}
   const yt=S.source==='yt',cat=S.source==='cat';
   if(yt||cat){$('#loadp').textContent='Starting the YouTube player…';try{await ytInit();if(cat)await loadCatalog()}catch(e){endParty();$('#err').textContent=e.message;return}$('#loadp').textContent=cat?'Picking tonight\'s songs…':'Reading your playlists…'}
@@ -771,8 +834,10 @@ $('#go').onclick=async()=>{
   if(sp||yt){$('#loadp').textContent='Matching your picks…';pool=await applyTaste(pool)}
   S.queue=[];S.banned=new Set();paused=false;pausedAt=0;pausedTotal=0;$('#pauseB').textContent='Pause';
   if(cat&&pool.length>=3){
+    let resumed=null;
+    if(resumeIds){const byVid=new Map(catAll().map(t=>[t.vid,t]));resumed=resumeIds.map(v=>byVid.get(v)).filter(Boolean);resumeIds=null;resumed.forEach(t=>{if(!pool.includes(t))pool.push(t)})}
     rank();
-    try{S.queue=await showPreview(buildSet(Math.min(30,pool.length)))}catch(e){endParty();return}
+    try{S.queue=resumed&&resumed.length>=2?resumed:await showPreview(buildSet(Math.min(30,pool.length)))}catch(e){endParty();return}
     $('#load').style.display='flex';$('#loadp').textContent='Cueing the first song…';
   }
   if(pool.length<3){endParty();$('#err').textContent=sp?'Not enough songs in your Spotify history yet. Play or like a few and try again.':yt?'Not enough playable music videos found. Like a few songs or pick a playlist, then try again.':'Could not reach the music catalogue. Check your internet and try again.';return}
@@ -781,7 +846,7 @@ $('#go').onclick=async()=>{
   clearInterval(timer);timer=setInterval(tick,100);
   if(S.mc)speak('Let\'s go.');
 };
-function endParty(){if(S.vmode==='rec'&&cur)clip('close');if(paused){paused=false;pausedTotal+=performance.now()/1000-pausedAt;pausedAt=0;try{ctx.resume()}catch(e){}}$('#pv').classList.remove('show');$('#pauseB').textContent='Pause';running=false;clearInterval(timer);if(cur)cur.stop(1);if(SP.player&&cur&&cur.t.src==='spotify')setTimeout(()=>{try{SP.player.pause()}catch(e){}},1100);if(cur&&cur.p)setTimeout(()=>{try{cur&&cur.p.pauseVideo()}catch(e){}},1100);YTM.players.forEach(q=>{try{q.getIframe().style.opacity=0}catch(e){}});cur=null;nxt=null;upNext=[];speechSynthesis&&speechSynthesis.cancel();document.body.classList.remove('on-party')}
+function endParty(){keepAwake(false);setFs(false);resumeIds=null;if(S.vmode==='rec'&&cur)clip('close');if(paused){paused=false;pausedTotal+=performance.now()/1000-pausedAt;pausedAt=0;try{ctx.resume()}catch(e){}}$('#pv').classList.remove('show');$('#pauseB').textContent='Pause';running=false;clearInterval(timer);if(cur)cur.stop(1);if(SP.player&&cur&&cur.t.src==='spotify')setTimeout(()=>{try{SP.player.pause()}catch(e){}},1100);if(cur&&cur.p)setTimeout(()=>{try{cur&&cur.p.pauseVideo()}catch(e){}},1100);YTM.players.forEach(q=>{try{q.getIframe().style.opacity=0}catch(e){}});cur=null;nxt=null;upNext=[];speechSynthesis&&speechSynthesis.cancel();document.body.classList.remove('on-party')}
 $('#end').onclick=endParty;
 function skipNow(){
   if(!cur||!upNext[0]||paused)return;const quick=clock()-cur.t0<25&&cur.t.src==='yt';
@@ -820,7 +885,7 @@ function draw(){
 }
 draw();
 if(['spotify','yt','apple','cat'].includes(localStorage.src))S.source=localStorage.src;
-renderSrc();loadPack();
+renderSrc();renderResume();loadPack();
 if(SP.tok&&SP.cid)spLoadMe();
 spHandleRedirect();
 window.AUXBOT={pool:()=>pool,S,upNext:()=>upNext,cur:()=>cur};

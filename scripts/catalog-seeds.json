@@ -240,6 +240,21 @@
         "hip hop workout songs official video",
         "rock gym songs official video"
       ]
+    },
+    {
+      "lang": "hindi",
+      "mood": "wedding",
+      "channels": [],
+      "queries": [
+        "bollywood wedding songs official video",
+        "bollywood sangeet dance songs official video",
+        "bollywood baraat dhol songs official video",
+        "bollywood mehndi songs official video",
+        "bollywood shaadi dance songs official video",
+        "bollywood bride groom entry songs official video",
+        "bollywood haldi songs official video",
+        "bollywood sangeet performance songs official video"
+      ]
     }
   ]
 }
