@@ -745,11 +745,12 @@ function pickNext(prev,i){
   const pa=t=>String(t.artist||'').split(/,| & | x | feat\.? /i)[0].trim().toLowerCase();
   const seen={};recent.slice(-10).forEach(id=>{const p=pool.find(q=>q.id===id);if(p){const k=pa(p);seen[k]=(seen[k]||0)+1}});
   const pk=prev?pa(prev):null;
+  const popW=POPW*Math.min(1,pool.length/500); /* small categories (Retro, Sufi, Wedding) have few songs, so favour the hits less there or every party repeats */
   for(const t of c){
     const k=pa(t),mood=String(t.tag||'').split(':')[1]||'',soft=/romantic|sufi|retro|pop/.test(mood),hard=/gym|dance|hiphop|wedding|party|edm|kuthu|mass/.test(mood);
     const variety=t.fav?0:-1.6*(seen[k]||0)-(k===pk?2.5:0);
     const moodBias=S.phase==='warm'||S.phase==='wind'?(soft?.9:0):S.phase==='peak'||S.phase==='bang'?(soft?-.9:hard?.3:0):(tg<.5?(soft?.7:0):(soft?-.7:0));
-    const sc=-2.5*Math.abs(t.rank-tg)-bpmDist(prev&&prev.bpm,t.bpm)/25+Math.random()*.3+(needFav&&t.fav?3:needFav?-3:0)+variety+moodBias+POPW*((t.pop==null?.5:t.pop)-.5);
+    const sc=-2.5*Math.abs(t.rank-tg)-bpmDist(prev&&prev.bpm,t.bpm)/25+Math.random()*.3+(needFav&&t.fav?3:needFav?-3:0)+variety+moodBias+popW*((t.pop==null?.5:t.pop)-.5);
     if(sc>bs){bs=sc;best=t}}
   return best;
 }
