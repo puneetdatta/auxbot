@@ -315,7 +315,9 @@ function lenFor(t){const h=hash01(t.id||t.name);if(!t.src)return h<.35?13+h*20:2
 /* Skip things that are not real songs: instrumentals, karaoke, ringtones, "tune" clips, themes, slowed/8D edits, covers. */
 const JUNK=/\b(instrumental|karaoke|ringtones?|tunes?|bgm|background (music|score)|theme|reprise|lo-?fi|slowed|reverb|8d|sped up|status|whatsapp|flute|sitar|piano|violin|guitar version|cover|originals? score)\b/i;
 const junkName=n=>JUNK.test(n||'');
-function rank(){const r=pool.filter(t=>t.ready).sort((a,b)=>a.energy-b.energy);r.forEach((t,i)=>t.rank=r.length>1?i/(r.length-1):.8)}
+function rank(){const r=pool.filter(t=>t.ready).sort((a,b)=>a.energy-b.energy);r.forEach((t,i)=>t.rank=r.length>1?i/(r.length-1):.8);
+  /* popularity within this pool (0 = least watched, 1 = most): songs with no view count stay neutral */
+  const pv=pool.filter(t=>t.views>0).sort((a,b)=>a.views-b.views);pv.forEach((t,i)=>t.pop=pv.length>1?i/(pv.length-1):.5)}
 
 /* ---------- finding songs (Apple/iTunes search: no login, 30s previews of each song's best part) ---------- */
 async function search(q,n){
@@ -580,17 +582,17 @@ async function loadCatalog(){
   if(CATROWS)return;
   const rows=new Map();
   try{const idx=await(await fetch('catalog/index.json',{cache:'no-cache'})).json();
-    await Promise.all(Object.keys(idx.langs||{}).map(async l=>{try{const j=await(await fetch('catalog/'+l+'.json')).json();(j.songs||[]).forEach(s=>rows.set(s.id,[s.id,s.t,s.a,String(s.s),l+':'+s.m]))}catch(e){}}));
+    await Promise.all(Object.keys(idx.langs||{}).map(async l=>{try{const j=await(await fetch('catalog/'+l+'.json')).json();(j.songs||[]).forEach(s=>rows.set(s.id,[s.id,s.t,s.a,String(s.s),l+':'+s.m,'',s.v||0]))}catch(e){}}));
   }catch(e){}
-  (window.AUXBOT_CATALOG||'').trim().split('\n').map(r=>r.split('|').map(x=>x.trim())).filter(f=>f.length>=5).forEach(f=>rows.set(f[0],f)); /* hand-picked rows win */
+  (window.AUXBOT_CATALOG||'').trim().split('\n').map(r=>r.split('|').map(x=>x.trim())).filter(f=>f.length>=5).forEach(f=>{const o=rows.get(f[0]);if(o&&o[6]&&!f[6])f[6]=o[6];rows.set(f[0],f)}); /* hand-picked rows win (they keep the view count) */
   CATROWS=[...rows.values()];CATT=null;
 }
 function catAll(){
   if(CATT)return CATT;
   const L=learned();
   return CATT=(CATROWS||[]).map(f=>{
-    const[vid,name,artist,secs,tag,win]=f,dur=+secs,[lang,mood]=tag.split(':');
-    const t={id:'yt:'+vid,name,artist,art:'https://i.ytimg.com/vi/'+vid+'/hqdefault.jpg',src:'yt',vid,dur,tag,lang,keys:[...(CATMAP[tag]||CATMAP[lang]||[]),...(mood==='wedding'||mood==='gym'?[mood]:[])],lk:LANGKEYS[tag]||CATMAP[tag]||CATMAP[lang]||[],ready:true,failed:false,preset:true,bpm:0,energy:(CATEN[mood]||.12)+hash01('e'+vid)*.05};
+    const[vid,name,artist,secs,tag,win,views]=f,dur=+secs,[lang,mood]=tag.split(':');
+    const t={id:'yt:'+vid,name,artist,art:'https://i.ytimg.com/vi/'+vid+'/hqdefault.jpg',src:'yt',vid,dur,tag,lang,keys:[...(CATMAP[tag]||CATMAP[lang]||[]),...(mood==='wedding'||mood==='gym'?[mood]:[])],lk:LANGKEYS[tag]||CATMAP[tag]||CATMAP[lang]||[],ready:true,failed:false,preset:true,bpm:0,views:+views||0,energy:(CATEN[mood]||.12)+hash01('e'+vid)*.05};
     const h=hash01('len'+vid),len=h<.3?32+h*93:h<.8?55+(h-.3)*80:100+(h-.8)*250; /* 32-150 s, like a real DJ: some short, some long */
     let st=Math.round(dur*(.2+.12*hash01(vid))),en;
     if(win&&/^\d+-\d+$/.test(win)){[st,en]=win.split('-').map(Number)}
@@ -730,6 +732,7 @@ function target(i){
   switch(S.phase){case'warm':return .35;case'peak':return .85;case'bang':return 1;case'wind':return .25}
   const p=(i%14)/13;return p<.25?.35+p*1.2:p<.75?.88:.8-(p-.75)*2.4;
 }
+let POPW=.2; /* how strongly the well-known songs are favoured (0 = not at all); kept low so two parties in a row are not the same hits */
 function pickNext(prev,i){
   const taken=new Set([...recent,...upNext.map(t=>t.id),...S.banned]);
   let c=pool.filter(t=>t.ready&&!taken.has(t.id));if(!c.length)c=pool.filter(t=>t.ready&&!S.banned.has(t.id)&&(!prev||t.id!==prev.id)&&!upNext.includes(t));
@@ -746,7 +749,7 @@ function pickNext(prev,i){
     const k=pa(t),mood=String(t.tag||'').split(':')[1]||'',soft=/romantic|sufi|retro|pop/.test(mood),hard=/gym|dance|hiphop|wedding|party|edm|kuthu|mass/.test(mood);
     const variety=t.fav?0:-1.6*(seen[k]||0)-(k===pk?2.5:0);
     const moodBias=S.phase==='warm'||S.phase==='wind'?(soft?.9:0):S.phase==='peak'||S.phase==='bang'?(soft?-.9:hard?.3:0):(tg<.5?(soft?.7:0):(soft?-.7:0));
-    const sc=-2.5*Math.abs(t.rank-tg)-bpmDist(prev&&prev.bpm,t.bpm)/25+Math.random()*.3+(needFav&&t.fav?3:needFav?-3:0)+variety+moodBias;
+    const sc=-2.5*Math.abs(t.rank-tg)-bpmDist(prev&&prev.bpm,t.bpm)/25+Math.random()*.3+(needFav&&t.fav?3:needFav?-3:0)+variety+moodBias+POPW*((t.pop==null?.5:t.pop)-.5);
     if(sc>bs){bs=sc;best=t}}
   return best;
 }

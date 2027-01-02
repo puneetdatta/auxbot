@@ -105,7 +105,7 @@ const read = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch
     if (name.length < 3 || name.length > 50 || /[@#\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u.test(name) || /\b20\d\d\b/.test(name) || /^(latest|new|special|top|best|hits?)$/i.test(name) || /\b(latest|new|special)\b.*\b(songs?|punjabi|hindi)\b/i.test(name) || norm(name) === norm(artist.split(',')[0]) || v.snippet.title.length > 110 || /^(preview|teaser|song|video|audio|full song|official|hd|\d+k|\d+ ?fps)$/i.test(name) || /\b(\d+ ?fps|\d+k)$/i.test(name) || /^(official|music|new|latest)\b.*\b(video|song)s?$/i.test(name) || /[\u0900-\u097F\uAC00-\uD7AF]/.test(name)) { dropped++; continue; }
     const key = norm(name) + '|' + norm(artist.split(',')[0]); if (seenName.has(key)) { dropped++; continue; } seenName.add(key);
     if (!old) added++;
-    keep(lang, { id, t: name, a: artist, s: secs, m: w.mood });
+    keep(lang, { id, t: name, a: artist, s: secs, m: w.mood, v: Math.round(views / 1000) }); // v = views in thousands, used to favour the well-known songs
   }
   const counts = {}; let total = 0;
   for (const [lang, songs] of Object.entries(byLang)) {
