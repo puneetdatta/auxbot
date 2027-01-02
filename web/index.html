@@ -737,7 +737,17 @@ function pickNext(prev,i){
   let best=null,bs=-1e9;const tg=target(i);
   /* Picked artists: keep about half the songs theirs (three quarters if no language was picked), spread through the night. A flat bonus would play all of them first. */
   let needFav=false;if(S.artists.size&&c.some(t=>t.fav)){const last=recent.slice(-6).map(id=>pool.find(p=>p.id===id)).filter(Boolean);needFav=last.filter(t=>t.fav).length<last.length*(S.langs.size?.5:.75)+.01}
-  for(const t of c){const sc=-2.5*Math.abs(t.rank-tg)-bpmDist(prev&&prev.bpm,t.bpm)/25+Math.random()*.3+(needFav&&t.fav?3:needFav?-3:0);if(sc>bs){bs=sc;best=t}}
+  /* Variety: do not let one artist (or one label channel) take over the night, and never play the same artist twice in a row.
+     Songs come with a mood tag only (no tempo data), so the mood also steers the night: softer moods early and late, harder ones at the peak. */
+  const pa=t=>String(t.artist||'').split(/,| & | x | feat\.? /i)[0].trim().toLowerCase();
+  const seen={};recent.slice(-10).forEach(id=>{const p=pool.find(q=>q.id===id);if(p){const k=pa(p);seen[k]=(seen[k]||0)+1}});
+  const pk=prev?pa(prev):null;
+  for(const t of c){
+    const k=pa(t),mood=String(t.tag||'').split(':')[1]||'',soft=/romantic|sufi|retro|pop/.test(mood),hard=/gym|dance|hiphop|wedding|party|edm|kuthu|mass/.test(mood);
+    const variety=t.fav?0:-1.6*(seen[k]||0)-(k===pk?2.5:0);
+    const moodBias=S.phase==='warm'||S.phase==='wind'?(soft?.9:0):S.phase==='peak'||S.phase==='bang'?(soft?-.9:hard?.3:0):(tg<.5?(soft?.7:0):(soft?-.7:0));
+    const sc=-2.5*Math.abs(t.rank-tg)-bpmDist(prev&&prev.bpm,t.bpm)/25+Math.random()*.3+(needFav&&t.fav?3:needFav?-3:0)+variety+moodBias;
+    if(sc>bs){bs=sc;best=t}}
   return best;
 }
 function fillUp(){
