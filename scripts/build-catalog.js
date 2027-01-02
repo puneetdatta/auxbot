@@ -11,7 +11,7 @@ const fs = require('fs'), path = require('path');
 const KEY = process.env.YOUTUBE_API_KEY, BASE = process.env.YT_API_BASE || 'https://www.googleapis.com/youtube/v3';
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf('--' + n); return i < 0 ? d : args[i + 1]; };
-const BUDGET = +opt('budget', 9000), MAX_SEARCH = +opt('max-searches', 20), PAGES = +opt('pages', 4), MIN_VIEWS = +opt('min-views', 200000);
+const BUDGET = +opt('budget', 9000), MAX_SEARCH = +opt('max-searches', 20), PAGES = +opt('pages', 4), MIN_VIEWS = +opt('min-views', 200000), MIN_SUBS = +opt('min-subs', 100000);
 const OUT = path.resolve(opt('out', path.join(__dirname, '..', 'web', 'catalog')));
 const SEEDS = JSON.parse(fs.readFileSync(path.resolve(opt('seeds', path.join(__dirname, 'catalog-seeds.json'))), 'utf8'));
 if (!KEY) { console.error('Set YOUTUBE_API_KEY first.'); process.exit(1); }
@@ -27,7 +27,7 @@ async function api(endpoint, params, cost) {
   return r.json();
 }
 
-const JUNK = /jukebox|mashup|non-?stop|back to back|hits 20|top \d+|playlist|\bmix\b|lyrics?\b|karaoke|instrumental|reaction|\blive\b|status|slowed|reverb|lo-?fi|ringtone|trailer|teaser|shorts|audio only|8d|reprise|bgm|theme|making of|behind the scenes|interview|promo|full album|podcast|piano version|performing|prepping|in progress|enjoying|lil champs|on stage|concert|\bcover\b|tribute|behind|\bbts\b/i;
+const JUNK = /jukebox|mashup|non-?stop|back to back|hits 20|top \d+|playlist|\bmix\b|lyrics?\b|karaoke|instrumental|reaction|\blive\b|status|slowed|reverb|lo-?fi|ringtone|trailer|teaser|shorts|audio only|8d|reprise|bgm|theme|making of|behind the scenes|interview|promo|full album|podcast|piano version|performing|prepping|in progress|enjoying|lil champs|on stage|concert|\bcover\b|tribute|behind|\bbts\b|waheguru|gurbani|shabad|kirtan|dharmik|bhagti|aarti|gurpurab|ardaas|khalsa|sikhi|akaal|\bjaap\b|chaupai|\btour\b|recap|\bawards?\b|summerburst/i;
 const iso = s => { const m = /PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(s) || []; return (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0); };
 const { norm, clean, nameArtist } = require('./catalog-names');
 const read = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return null; } };
@@ -38,6 +38,7 @@ const read = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch
   for (const f of fs.existsSync(OUT) ? fs.readdirSync(OUT) : []) if (f.endsWith('.json') && f !== 'index.json') { const j = read(path.join(OUT, f)); if (j) existing[j.lang] = new Map((j.songs || []).map(s => [s.id, s])); }
   const oldById = new Map(); for (const [lang, m] of Object.entries(existing)) for (const s of m.values()) oldById.set(s.id, { lang, song: s });
   const want = new Map(); // id -> {lang, mood}
+  const seedIds = new Set(); // channels we picked by name; everything else came from a search
   try {
     for (const g of SEEDS.groups) {
       for (const handle of g.channels || []) {
@@ -45,6 +46,7 @@ const read = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch
           const c = await api('channels', { part: 'contentDetails', forHandle: handle }, 1);
           const up = c.items && c.items[0] && c.items[0].contentDetails.relatedPlaylists.uploads;
           if (!up) { console.warn('  channel not found:', handle); continue; }
+          seedIds.add(c.items[0].id);
           let tok = '';
           for (let p = 0; p < PAGES; p++) {
             const j = await api('playlistItems', { part: 'contentDetails', maxResults: 50, playlistId: up, ...(tok ? { pageToken: tok } : {}) }, 1);
@@ -75,6 +77,18 @@ const read = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch
     }
   } catch (e) { if (!(e instanceof Quota)) throw e; checkedAll = false; console.warn('Could not re-check every video:', e.message); }
 
+  // videos from channels we did not pick by name came from searches: keep only well-known channels, so random re-uploads stay out
+  const subs = new Map();
+  try {
+    const cids = [...new Set([...meta.values()].map(v => v.snippet.channelId).filter(c => c && !seedIds.has(c)))];
+    for (let i = 0; i < cids.length; i += 50) {
+      const j = await api('channels', { part: 'statistics', id: cids.slice(i, i + 50).join(',') }, 1);
+      (j.items || []).forEach(c => subs.set(c.id, c.statistics && c.statistics.hiddenSubscriberCount ? -1 : +(c.statistics && c.statistics.subscriberCount || 0)));
+    }
+  } catch (e) { if (!(e instanceof Quota)) throw e; console.warn('Could not check channel sizes:', e.message); }
+  // VEVO channels host an artist's official videos and are always small, so they are never treated as random uploaders
+  const smallChannel = v => { const n = subs.get(v.snippet.channelId); return n !== undefined && n >= 0 && n < MIN_SUBS && !/vevo$/i.test(v.snippet.channelTitle || ''); };
+
   const byLang = {}, seenName = new Set(); let added = 0, dropped = 0;
   const keep = (lang, s) => { (byLang[lang] = byLang[lang] || []).push(s); };
   for (const [id, w] of want) {
@@ -83,9 +97,9 @@ const read = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch
     const v = meta.get(id);
     if (!v) { if (old && !checkedAll) keep(lang, old); else dropped++; continue; } // songs we could not re-check survive a quota stop
     const st = v.status || {}, secs = iso(v.contentDetails.duration), views = +(v.statistics && v.statistics.viewCount || 0);
-    if (st.embeddable === false || st.privacyStatus !== 'public' || secs < 120 || secs > 420 || JUNK.test(v.snippet.title) || (!old && views < MIN_VIEWS)) { dropped++; continue; }
+    if (st.embeddable === false || st.privacyStatus !== 'public' || secs < 120 || secs > 420 || JUNK.test(v.snippet.title) || smallChannel(v) || (!old && views < MIN_VIEWS)) { dropped++; continue; }
     const { name, artist } = nameArtist(v.snippet.title, v.snippet.channelTitle || '', lang, v.snippet.description);
-    if (name.length < 3 || name.length > 50 || norm(name) === norm(artist.split(',')[0]) || v.snippet.title.length > 110 || /^(preview|teaser|song|video|audio|full song|official|hd|\d+k|\d+ ?fps)$/i.test(name) || /\b(\d+ ?fps|\d+k)$/i.test(name) || /^(official|music|new|latest)\b.*\b(video|song)s?$/i.test(name) || /[\u0900-\u097F\uAC00-\uD7AF]/.test(name)) { dropped++; continue; }
+    if (name.length < 3 || name.length > 50 || /[@#\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u.test(name) || /\b20\d\d\b/.test(name) || /^(latest|new|special|top|best|hits?)$/i.test(name) || /\b(latest|new|special)\b.*\b(songs?|punjabi|hindi)\b/i.test(name) || norm(name) === norm(artist.split(',')[0]) || v.snippet.title.length > 110 || /^(preview|teaser|song|video|audio|full song|official|hd|\d+k|\d+ ?fps)$/i.test(name) || /\b(\d+ ?fps|\d+k)$/i.test(name) || /^(official|music|new|latest)\b.*\b(video|song)s?$/i.test(name) || /[\u0900-\u097F\uAC00-\uD7AF]/.test(name)) { dropped++; continue; }
     const key = norm(name) + '|' + norm(artist.split(',')[0]); if (seenName.has(key)) { dropped++; continue; } seenName.add(key);
     if (!old) added++;
     keep(lang, { id, t: name, a: artist, s: secs, m: w.mood });

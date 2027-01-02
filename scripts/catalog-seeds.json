@@ -113,18 +113,38 @@
     {
       "lang": "punjabi",
       "mood": "wedding",
-      "channels": [],
+      "channels": [
+        "@GippyGrewal",
+        "@SatinderSartaajOfficial",
+        "@GurdasMaan",
+        "@JazzyB",
+        "@NimratKhairaOfficial",
+        "@PTCRecords",
+        "@SagaHits",
+        "@WhiteHillMusic",
+        "@FinetoneMusic"
+      ],
       "queries": [
         "punjabi wedding songs official video",
-        "bhangra songs official video"
+        "bhangra songs official video",
+        "punjabi sangeet dance songs official video",
+        "punjabi jaago dhol wedding song official video",
+        "punjabi folk bhangra official video"
       ]
     },
     {
       "lang": "punjabi",
       "mood": "gym",
-      "channels": [],
+      "channels": [
+        "@Bohemia",
+        "@RNait",
+        "@Ikky",
+        "@GurnamBhullar"
+      ],
       "queries": [
-        "punjabi gym workout songs official video"
+        "punjabi gym workout songs official video",
+        "punjabi workout motivation songs official video",
+        "punjabi hard hitting rap official video"
       ]
     },
     {

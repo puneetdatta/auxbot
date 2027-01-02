@@ -546,7 +546,7 @@ $('#panel').onclick=e=>{const id=e.target.id,pl=e.target.dataset&&e.target.datas
    Each song has a start and end inside the full video, like a hand-set hook. You can nudge them with the arrow keys
    while a song plays; AUXBOT remembers your corrected start on this device. */
 const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
-const CATMAP={'hindi:dance':['bolly'],'hindi:retro':['retro'],'hindi:romantic':['sufi'],'hindi:sufi':['sufi'],'hindi:hiphop':['hiphop'],tamil:['south'],telugu:['south'],english:['eng'],punjabi:['punjabi']};
+const CATMAP={'hindi:dance':['bolly'],'hindi:retro':['retro'],'hindi:romantic':['sufi'],'hindi:sufi':['sufi'],'hindi:hiphop':['hiphop'],'hindi:wedding':['bolly'],'hindi:party':['bolly'],tamil:['south'],telugu:['south'],english:['eng'],punjabi:['punjabi']};
 const CATEN={dance:.17,party:.17,hiphop:.15,gym:.17,kuthu:.17,mass:.16,edm:.18,pop:.13,wedding:.15,retro:.11,romantic:.07,sufi:.07};
 const learned=()=>{try{return JSON.parse(localStorage.auxLearn||'{}')}catch(e){return{}}};
 /* Two sources, merged: web/catalog.js (hand-picked, can pin the best part) and web/catalog/*.json (built by scripts/build-catalog.js, thousands of songs, refreshed daily). */

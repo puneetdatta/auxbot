@@ -128,6 +128,8 @@ function nameArtist(title, channel, lang, desc) {
     const tail = new RegExp('\\s*[-–:|,]?\\s*' + artist.split(/\s+/).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*') + '\\s*$', 'i');
     if (norm(name) !== norm(artist) && tail.test(name)) { const cut = name.replace(tail, '').trim(); if (cut.length >= 3) name = cut; }
   }
+  // "Damini 2013", "Zikar Song 2024", "Neeli Chhat Latest Punjabi Song 2024": the year and the sales words are not part of the song
+  name = name.replace(/\s+(?:(?:latest|new)\s+)?(?:punjabi\s+|hindi\s+)?(?:songs?\s+)?(?:19|20)\d\d$/i, '').trim() || name;
   name = shorten(name).replace(/\s+(by|ft\.?|feat\.?|x|&)$/i, '').trim(); // "Ganpati Aarti By" lost its artist when we cut it out
   return { name: name.slice(0, 60), artist: artist.slice(0, 40), label: isLabel(artist) };
 }
