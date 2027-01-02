@@ -101,7 +101,8 @@ const read = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch
     if (!v) { if (old && !checkedAll) keep(lang, old); else dropped++; continue; } // songs we could not re-check survive a quota stop
     const st = v.status || {}, secs = iso(v.contentDetails.duration), views = +(v.statistics && v.statistics.viewCount || 0);
     if (st.embeddable === false || st.privacyStatus !== 'public' || secs < 120 || secs > 420 || JUNK.test(v.snippet.title) || smallChannel(v) || (!old && views < MIN_VIEWS)) { dropped++; continue; }
-    const { name, artist } = nameArtist(v.snippet.title, v.snippet.channelTitle || '', lang, v.snippet.description);
+    const { name, artist, label } = nameArtist(v.snippet.title, v.snippet.channelTitle || '', lang, v.snippet.description);
+    if (process.env.DEBUG_DESC && (label || /season|episode|serial|streaming on|watch (the )?(full )?(episode|show)|aired|telecast/i.test(v.snippet.description || ''))) console.log('DBG|' + (label ? 'LABEL' : 'SHOW') + '|' + id + '|' + v.snippet.title + '|' + v.snippet.channelTitle + '|' + (v.snippet.description || '').replace(/\s+/g, ' ').slice(0, 400));
     if (name.length < 3 || name.length > 50 || /[@#\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u.test(name) || /\b20\d\d\b/.test(name) || /^(latest|new|special|top|best|hits?)$/i.test(name) || /\b(latest|new|special)\b.*\b(songs?|punjabi|hindi)\b/i.test(name) || norm(name) === norm(artist.split(',')[0]) || v.snippet.title.length > 110 || /^(preview|teaser|song|video|audio|full song|official|hd|\d+k|\d+ ?fps)$/i.test(name) || /\b(\d+ ?fps|\d+k)$/i.test(name) || /^(official|music|new|latest)\b.*\b(video|song)s?$/i.test(name) || /[\u0900-\u097F\uAC00-\uD7AF]/.test(name)) { dropped++; continue; }
     const key = norm(name) + '|' + norm(artist.split(',')[0]); if (seenName.has(key)) { dropped++; continue; } seenName.add(key);
     if (!old) added++;

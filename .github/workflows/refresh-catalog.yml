@@ -6,6 +6,11 @@ on:
   schedule:
     - cron: '30 2 * * *'
   workflow_dispatch:
+    inputs:
+      debug:
+        description: 'Diagnostic run: re-check existing songs only, print descriptions of label-artist and show-like songs, commit nothing'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -24,8 +29,13 @@ jobs:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
         run: |
           if [ -z "$YOUTUBE_API_KEY" ]; then echo "No YOUTUBE_API_KEY secret set, skipping."; exit 0; fi
+          if [ "${{ inputs.debug }}" = "true" ]; then
+            DEBUG_DESC=1 node scripts/build-catalog.js --only-moods none
+            exit 0
+          fi
           node scripts/build-catalog.js
       - name: Commit changes and publish
+        if: ${{ !inputs.debug }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
