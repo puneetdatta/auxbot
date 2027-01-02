@@ -51,6 +51,8 @@ function prettyArtist(a) {
   let s = a.replace(/\s*-\s*Topic\b/i, '').replace(/\s*VEVO\b/i, '').trim();
   const stripped = s.replace(/\s*official$/i, '').trim();
   if (KNOWN_MAP.has(norm(stripped))) return KNOWN_MAP.get(norm(stripped));
+  const noMusic = stripped.replace(/\s+music$/i, ''); // "Eminem Music" is the same artist as "Eminem"
+  if (noMusic !== stripped && KNOWN_MAP.has(norm(noMusic))) return KNOWN_MAP.get(norm(noMusic));
   if (!/\s/.test(stripped) && /[a-z][A-Z]/.test(stripped)) return stripped.replace(/([a-z])([A-Z])/g, '$1 $2');
   return s;
 }
@@ -128,6 +130,9 @@ function nameArtist(title, channel, lang, desc) {
     const tail = new RegExp('\\s*[-–:|,]?\\s*' + artist.split(/\s+/).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*') + '\\s*$', 'i');
     if (norm(name) !== norm(artist) && tail.test(name)) { const cut = name.replace(tail, '').trim(); if (cut.length >= 3) name = cut; }
   }
+  // "3 a.m. by Eminem": the artist after "by" is not part of the song name (but "Stand By Me" stays)
+  const by = /^(.{3,}?)\s+by\s+(.+)$/i.exec(name);
+  if (by && (norm(by[2]).includes(norm(artist.split(',')[0])) || norm(artist).includes(norm(by[2].split(/\s+(?:ft|feat)\b/i)[0])))) name = by[1].trim();
   // "Damini 2013", "Zikar Song 2024", "Neeli Chhat Latest Punjabi Song 2024": the year and the sales words are not part of the song
   name = name.replace(/\s+(?:(?:latest|new)\s+)?(?:punjabi\s+|hindi\s+)?(?:songs?\s+)?(?:19|20)\d\d$/i, '').trim() || name;
   name = shorten(name).replace(/\s+(by|ft\.?|feat\.?|x|&)$/i, '').trim(); // "Ganpati Aarti By" lost its artist when we cut it out

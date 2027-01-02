@@ -12,6 +12,7 @@ const KEY = process.env.YOUTUBE_API_KEY, BASE = process.env.YT_API_BASE || 'http
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf('--' + n); return i < 0 ? d : args[i + 1]; };
 const BUDGET = +opt('budget', 9000), MAX_SEARCH = +opt('max-searches', 20), PAGES = +opt('pages', 4), MIN_VIEWS = +opt('min-views', 200000), MIN_SUBS = +opt('min-subs', 100000);
+const ONLY_MOODS = opt('only-moods', '') ? String(opt('only-moods', '')).split(',') : null;
 const OUT = path.resolve(opt('out', path.join(__dirname, '..', 'web', 'catalog')));
 const SEEDS = JSON.parse(fs.readFileSync(path.resolve(opt('seeds', path.join(__dirname, 'catalog-seeds.json'))), 'utf8'));
 if (!KEY) { console.error('Set YOUTUBE_API_KEY first.'); process.exit(1); }
@@ -41,12 +42,14 @@ const read = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch
   const seedIds = new Set(); // channels we picked by name; everything else came from a search
   try {
     for (const g of SEEDS.groups) {
+      const skip = ONLY_MOODS && !ONLY_MOODS.includes(g.mood); // --only-moods gym: read and search only those moods (other songs are just re-checked)
       for (const handle of g.channels || []) {
         try {
           const c = await api('channels', { part: 'contentDetails', forHandle: handle }, 1);
           const up = c.items && c.items[0] && c.items[0].contentDetails.relatedPlaylists.uploads;
           if (!up) { console.warn('  channel not found:', handle); continue; }
-          seedIds.add(c.items[0].id);
+          seedIds.add(c.items[0].id); // still counted when skipped, so its songs are not treated as small-channel uploads
+          if (skip) continue;
           let tok = '';
           for (let p = 0; p < PAGES; p++) {
             const j = await api('playlistItems', { part: 'contentDetails', maxResults: 50, playlistId: up, ...(tok ? { pageToken: tok } : {}) }, 1);
@@ -55,7 +58,7 @@ const read = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch
           }
         } catch (e) { if (e instanceof Quota) throw e; console.warn('  skipped', handle, e.message); }
       }
-      for (const q of g.queries || []) {
+      for (const q of skip ? [] : g.queries || []) {
         if (searches >= MAX_SEARCH) break;
         try {
           const j = await api('search', { part: 'id', type: 'video', videoCategoryId: 10, videoEmbeddable: 'true', maxResults: 50, q }, 100); searches++;

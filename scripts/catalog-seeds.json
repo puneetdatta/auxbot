@@ -207,6 +207,39 @@
         "@PostMalone"
       ],
       "queries": []
+    },
+    {
+      "lang": "hindi",
+      "mood": "gym",
+      "channels": [
+        "@DinoJames"
+      ],
+      "queries": [
+        "bollywood workout songs official video",
+        "bollywood gym motivation songs official video",
+        "hindi motivational songs official video",
+        "bollywood fitness songs official video",
+        "hindi power workout songs official video"
+      ]
+    },
+    {
+      "lang": "english",
+      "mood": "gym",
+      "channels": [
+        "@EminemVEVO",
+        "@ImagineDragonsVEVO",
+        "@LinkinPark",
+        "@KendrickLamarVEVO",
+        "@TravisScottVEVO",
+        "@PapaRoachVEVO"
+      ],
+      "queries": [
+        "gym workout songs official music video",
+        "workout motivation songs official video",
+        "hard rock workout songs official video",
+        "hip hop workout songs official video",
+        "rock gym songs official video"
+      ]
     }
   ]
 }
