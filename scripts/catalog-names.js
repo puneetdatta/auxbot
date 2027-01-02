@@ -84,20 +84,42 @@ function findKnown(title) {
 // label uploads usually say who sings in the description: "Singer: Arijit Singh", "Vocals - ...", or just name them somewhere near the top
 function artistFromDescription(desc) {
   const d = (desc || '').slice(0, 1500);
-  const m = /(?:sing(?:er|ers)|vocals?|vocalists?|sung by|artists?|performed by)\s*[:\-–]\s*([^\n\r]{2,80})/i.exec(d);
-  if (m) {
-    const first = m[1].split(/\s*(?:,|&|\band\b|\bx\b|\bft\.?|\bfeat\.?|\||\/|;)\s*/i)[0].replace(/[^A-Za-z .'-]/g, '').trim();
-    if (/^[A-Za-z][A-Za-z .'-]{2,28}$/.test(first) && first.split(/\s+/).length <= 4 && !/\b(music|records|label|presents|official|video)\b/i.test(first)) return KNOWN_MAP.get(norm(first)) || first;
+  const ROLE = '(?:(?:\\s*[,&/]\\s*|\\s+and\\s+)(?:music\\s+)?(?:composer|lyrics|lyricist|writer|written|composed))*'; // "Singer, Music Composer and Lyricist: X"
+  const tries = [
+    new RegExp('(?:singers?|vocals?|vocalists?|artists?|performed by)' + ROLE + '\\s*[:\\-–]\\s*["“]?([^\\n\\r]{2,80})', 'i'),
+    /\bsung(?:\s*(?:&|and)\s*(?:written|composed))*\s+by\s+["“']?([^\n\r]{2,60})/i
+  ];
+  for (const re of tries) {
+    const m = re.exec(d); if (!m) continue;
+    const first = m[1].split(/\s*(?:,|&|\band\b|\bx\b|\bft\.?|\bfeat\.?|\||\/|;|["”]|\s(?:with|music|lyrics|written|composed|from|in|for|on)\b)\s*/i)[0].replace(/[^A-Za-z .'-]/g, '').trim();
+    if (/^[A-Za-z][A-Za-z .'-]{2,28}$/.test(first) && first.split(/\s+/).length <= 4 && !/\b(music|records|label|presents|official|video|singer|composer|lyricist|lyrics|sung)\b/i.test(first)) return KNOWN_MAP.get(norm(first)) || first;
   }
   const f = findKnown(d);
   return f ? f.k : null;
+}
+
+// Punjabi labels title their uploads "Song : Singer (Full Audio)", "Song - Singer [Official Song]" or "Song | Singer | New Punjabi Song 2026",
+// so the singer is in the title itself. (Hindi labels put the film and the actors there instead, so this is not used for them.)
+const PUNJABI_LABELS = new Set(['geetmp3', 'speedrecords', 'whitehillmusic', 'ptcrecords', 'ptcpunjabi', 'deshidjs', 'rhythmboyz', 'jjmusic']);
+const NOT_A_SINGER = /\b(punjabi|song|songs|latest|official|full|video|audio|lyrical|title|track|music|new|hits?|album|movie|film|presents|status|ft|feat|records|digital|geet|mp3|vol)\b|\d/i;
+function singerFromTitle(title) {
+  const t = title.replace(/#\S+/g, ' ');
+  const ok = c => { c = (c || '').replace(/\s+/g, ' ').trim().split(/\s*(?:\bft\.?|\bfeat\.?|\bx\b|&|,|\/)\s*/i)[0].trim(); return /^[A-Za-z][A-Za-z .'-]{2,28}$/.test(c) && c.split(/\s+/).length <= 4 && !NOT_A_SINGER.test(c) ? c : null; };
+  let m, c;
+  if ((m = /^[^|:\-–(\[]{2,50}?\s*[:\-–]\s*([^|:\-–()\[\]]{3,40}?)\s*[\(\[]/.exec(t)) && (c = ok(m[1]))) return c; // "Song : Singer (Full Audio)"
+  if ((m = /[\)\]]\s*[:\-–]?\s*([A-Z][^|:\-–()\[\]]{2,30}?)\s*(?:[-–|:&]|\bft\b|$)/.exec(t)) && (c = ok(m[1]))) return c; // "Song (Official Video) Singer - ..."
+  const p = t.split(/\s*[|｜]\s*/); if (p.length >= 2 && (c = ok(p[1].replace(/\s*[\(\[].*?[\)\]]/g, '')))) return c; // "Song | Singer | ..."
+  if ((m = /^[^|:\-–(\[]{2,50}?\s*[:\-–]\s*([^|:\-–()\[\]]{3,40})$/.exec(t.trim())) && (c = ok(m[1]))) return c; // "Song - Singer"
+  return null;
 }
 
 function nameArtist(title, channel, lang, desc) {
   const ch = channel.replace(/\s*-\s*Topic\b/i, '').replace(/VEVO\b/i, '').trim();
   const nch = norm(ch), core = norm(ch.replace(CHANNEL_WORDS, ''));
   const isChannel = p => { const n = norm(p); return n.length >= 3 && (n === nch || (core.length >= 3 && (n.includes(core) || core.includes(n)))); };
-  const parts = splitParts(title);
+  let parts = splitParts(title);
+  // "Coke Studio Season 11 | Ko Ko Korina | Ahad Raza Mir & Momina Mustehsan": the series name in front is not the song
+  while (parts.length > 2 && /^(coke studio( \w+)?|season \d+|coke studio.*season \d+)$/i.test(parts[0])) parts = parts.slice(1);
   let name, artist = prettyArtist(ch); // a label keeps its name but is written with spaces ("SonyMusicIndia" -> "Sony Music India")
   if (parts.length <= 1) name = parts[0] || clean(title);
   else {
@@ -120,8 +142,13 @@ function nameArtist(title, channel, lang, desc) {
       const cut = name.replace(new RegExp('\\s*[-–:|,]?\\s*' + f.text.split(/\s+/).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*') + '\\s*', 'i'), ' ').replace(/\s{2,}/g, ' ').replace(/^[\s\-–:,|]+|[\s\-–:,|]+$/g, '').trim();
       if (cut.length >= 3) name = cut;
     } else {
-      const d = artistFromDescription(desc);
-      if (d) artist = d;
+      let d = artistFromDescription(desc);
+      if (!d && PUNJABI_LABELS.has(norm(artist))) d = singerFromTitle(title);
+      if (d) {
+        artist = KNOWN_MAP.get(norm(d)) || d;
+        const cut = name.replace(new RegExp('\\s*[-–:|,]?\\s*' + d.split(/\s+/).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*') + '\\s*', 'i'), ' ').replace(/\s{2,}/g, ' ').replace(/^[\s\-–:,|]+|[\s\-–:,|]+$/g, '').trim();
+        if (cut.length >= 3) name = cut;
+      }
     }
   }
   if (!isLabel(artist)) {
