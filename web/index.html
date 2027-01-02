@@ -256,7 +256,10 @@ async function clip(kind){
 $('#langs').onclick=e=>{const k=e.target.dataset.k;if(!k)return;S.langs.has(k)?S.langs.delete(k):S.langs.add(k);renderChips()};
 $('#vibes').onclick=e=>{const k=e.target.dataset.k;if(!k)return;S.phase=k;renderChips()};
 $('#arts').onclick=e=>{const k=e.target.dataset.k;if(!k)return;S.artists.has(k)?S.artists.delete(k):S.artists.add(k);renderChips()};
-$('#addf').onsubmit=e=>{e.preventDefault();const v=$('#artIn').value.trim();if(v){S.artists.add(v);$('#artIn').value='';renderChips()}};
+$('#addf').onsubmit=e=>{e.preventDefault();const v=$('#artIn').value.trim().replace(/\s+/g,' ').slice(0,60);
+  if(v.length<2){toast('Type at least 2 letters of an artist name');return}
+  if([...S.artists].some(a=>a.toLowerCase()===v.toLowerCase())){$('#artIn').value='';return}
+  S.artists.add(v);$('#artIn').value='';renderChips()};
 /* Remember the choices on this device, so reopening the app starts where you left off */
 function savePrefs(){try{localStorage.auxPrefs=JSON.stringify({langs:[...S.langs],artists:[...S.artists],phase:S.phase,vmode:S.vmode})}catch(e){}}
 function loadPrefs(){try{const p=JSON.parse(localStorage.auxPrefs||'null');if(!p)return;
@@ -773,6 +776,11 @@ function tick(){
   if(!running||paused)return;const c=clock();
   if(!cur){if(upNext.length){const t=upNext[0];nxt={t,rate:1,pre:t.src==='spotify'?0:Math.min(1.5,t.start),real:1.5};transition(false);$('#load').style.display='none'}return}
   if(!nxt&&upNext[0])prep(false);
+  /* Watchdog: a browser can refuse to start a video on its own. If the song is not playing 2.5 s in, nudge it again, and ask for a tap if it still will not start. */
+  if(cur.t.src==='yt'&&cur.p&&c-cur.t0>2.5&&c<cur.endAt-2&&c-(cur.wdAt||0)>2){
+    let s=null;try{s=cur.p.getPlayerState()}catch(e){}
+    if(s!==null&&s!==1&&s!==3){cur.wdAt=c;cur.wdTries=(cur.wdTries||0)+1;try{cur.p.playVideo()}catch(e){}if(cur.wdTries===3)toast('Tap the screen to start the sound')}
+  }
   if(nxt&&c>=cur.endAt-nxt.real)transition(false);
   const k=Math.min(1,(c-cur.t0)/(cur.endAt-cur.t0));$('#prog').style.width=(k*100)+'%';
   if(!cur.dropped){
@@ -780,6 +788,8 @@ function tick(){
     else $('#state').textContent='Drop in '+Math.max(1,Math.ceil(cur.hookAt-c));
   }else if(c-cur.hookAt>2.5)$('#state').textContent='ON FIRE';
 }
+/* a tap counts as the user's go-ahead, which browsers need before they let a video play with sound */
+addEventListener('pointerdown',()=>{if(running&&!paused&&cur&&cur.t.src==='yt'&&cur.p){try{const s=cur.p.getPlayerState();if(s!==1&&s!==3)cur.p.playVideo()}catch(e){}}},{passive:true});
 function show(){
   const t=cur.t;$('#title').textContent=clean(t.name);$('#artist').textContent=t.artist;
   const isYt=t.src==='yt',vOff=localStorage.vid==='off';
